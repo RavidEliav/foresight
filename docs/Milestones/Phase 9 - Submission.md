@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27
-updated: 2026-11-28
+updated: 2026-11-29
 phase: 9
 tags: [milestone, submission]
 ---
@@ -46,3 +46,30 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
 - **The music** (`scripts/demo_music.py`): composed in numpy at 118 BPM, a four-chord loop with drums, bass, a plucked arpeggio and a lead. Its energy follows the video (lifts during the fast-forwards and the closing cards) and it dips 10 dB under the voice. The mix is about -17 LUFS. The first version, a slow ambient pad, sounded like a thriller.
 - **Cost:** about 2 US cents of OpenAI per recording. The real recording takes about 15 minutes.
 - **To share by email:** a 30 fps copy at CRF 26 is about 17 MB a version, and looks the same.
+
+## Slides
+- `scripts/make_slides.py`: 12 slides, 16:9, in English and Hebrew (right to left, in Heebo). Each slide is an HTML page in the app's look: its CSS, the wordmark, the README's art and screenshots, line icons. Chrome renders them.
+- **The outline** follows the course's suggestion:
+  1. title
+  2. the business problem (failures found at the final test, too late)
+  3. SECOM and its challenges
+  4. the solution
+  5. architecture
+  6. workflow
+  7. trust by design (Data Contract, 26 checks, cited evidence)
+  8. data insights
+  9. model results
+  10. investigation and Ask
+  11. limitations, ethics and next steps
+  12. the demo, with QR codes for the live app and GitHub
+- **The numbers:**
+  - The results are the README's reference analysis: 5 of 24 caught with 40 alarms, 12.5% precision, PR-AUC 0.085 vs 0.061, 26 of 26 checks, 86% top-1 retrieval.
+  - The data facts were recomputed from the raw SECOM files: 4.5% of values missing, 116 constant sensors, three months.
+- **The outputs, in `docs/Presentation/`:**
+  - `Foresight slides.pdf` and `Foresight slides (Hebrew).pdf`: for the submission and for reading.
+  - `Speaker notes.md`: about 30 to 40 seconds a slide, about 7 minutes without the video. Ravid chose the shorter talk until the time slot is known.
+  - The `.pptx` files: the slides as pictures with the speaker notes, and the demo video of their language embedded on slide 12 (a click plays it). They are about 75 MB each, so they are not committed (`.gitignore`); run the script to make them.
+- **Gotchas:**
+  - Hebrew notes in PowerPoint need right-to-left paragraphs (`rtl="1"`, aligned right, `lang="he-IL"`). Without them, English words and numbers shuffled the sentences.
+  - A blur filter on the background glows made Chrome rasterize every PDF page (13 MB); plain radial gradients halved it.
+  - A file open in PowerPoint or a PDF viewer can't be overwritten: close it before rebuilding.

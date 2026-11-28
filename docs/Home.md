@@ -15,7 +15,7 @@ Multi-agent semiconductor yield intelligence on SECOM. Author: Ravid Eliav.
 - Phase 6 and 6.1: UX & visual design, Continue run, chat on run data (done, see [[Phase 6 - UX and visual design]])
 - Phase 7: performance: same numbers, 2.5 min runs, about half the memory (done, see [[Phase 7 - Performance]])
 - Phase 8: feature improvements: run registry + Trends, All runs chat, Scenario Lab, Line Replay + 3D wafer, Stop/Resume, Google sign-in with roles, run files in Supabase, one screen per page and a phone view, the full report and every download as PDF, retrieval evaluation and prompt-injection guards, and a real app look (Home page, analyses with a number, plain names and sources) (done, all on `main` Nov 26, see [[Phase 8 - Feature improvements]])
-- Phase 9: the submission: the README as a showcase with screenshots (#84) and the demo video (3.5 min); the slides (10 to 12) are next, for Dec 4 (see [[Phase 9 - Submission]]) · after the submission: voice, an MCP server, a light mode ([[ADR-017 Phase order after Phase 4 and the design direction]])
+- Phase 9: the submission: the README as a showcase with screenshots (#84) and the demo video (4 min, narrated in English and Hebrew, #85) and the slides (12, in English and Hebrew), for Dec 4 (see [[Phase 9 - Submission]]) · after the submission: voice, an MCP server, a light mode ([[ADR-017 Phase order after Phase 4 and the design direction]])
 - Railway: Hobby plan since Nov 18 (8 GB memory per service)
 - Supabase: `foresight-dev` and `foresight-main` (free, East US), one per Railway environment: registry, accounts, chat history and run files ([[ADR-033 Run files and chat history in Supabase, stubs on the volume]])
 - Proposal submitted Nov 18; director's feedback Nov 19 (direction approved; synthetic data rule, see [[ADR-029 Synthetic scenarios change only the training period]])
@@ -25,8 +25,8 @@ Multi-agent semiconductor yield intelligence on SECOM. Author: Ravid Eliav.
 - Railway `main`: https://foresight-ai.up.railway.app
 - Railway `dev`: https://foresight-app-dev.up.railway.app
 - Supabase dev: https://supabase.com/dashboard/project/lfnfhwmrqijrdpzwbeqd · main: https://supabase.com/dashboard/project/qfzqtuzzfsorieczisjn
-- Presentation: _pending_
-- Demo video: _pending_
+- Presentation: `docs/Presentation/` (the decks as PDF, and [[Speaker notes]]; the PowerPoint files, with the video on the last slide, come from `scripts/make_slides.py`)
+- Demo video: made by `scripts/record_demo.py`, saved on Ravid's PC (not in the repo; about 69 MB a language)
 
 ## Notes
 - [[PROJECT_REQUIREMENTS|Requirements]] · [[PROJECT_PROPOSAL|Proposal]] · [[Technical reference]] (the detail moved out of the README in Phase 9)

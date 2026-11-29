@@ -13,7 +13,7 @@ Foresight was built with AI coding assistants: GitHub Copilot CLI until Nov 20, 
 - **Worked: AI code review.** It found real bugs: token usage counted 2 to 3 times, a finished run vanishing after a refresh, tests able to start paid runs on a deployed app, a timeout guard waiting on a slow database.
 - **Worked: my own validation.** I caught what tests didn't: a green "done" tile next to a crew still working, swipes stuck on my phone, UTC times and technical wording, a wrong "1175 runs changed" count.
 - **Didn't: speed without checks.** Git commands run in parallel with file edits put a commit on the wrong branch; parallel deletes and writes on one file raced. Git and file steps on one path now run one at a time.
-- **Didn't: secrets near tools.** An error log printed a passcode, and a deploy log printed a database URL with its password. The passcode was rotated; scripts now hide secrets in their output, logs redact URL passwords, and the assistant never prints or types a secret.
+- **Didn't: secrets near tools.** An error log printed a passcode, and a deploy log printed a database URL with its password. Both the passcode and the database password were changed; scripts now hide secrets in their output, logs redact URL passwords, and the assistant never prints or types a secret.
 - **Windows details:** PowerShell added byte-order marks and mangled non-ASCII text, and the repo's CRLF line endings broke edits until they were handled explicitly.
 - **AI voice for the demo:** a cloned voice and text-to-speech didn't sound like me, especially in Hebrew. I recorded the narration myself, and that worked best.
 

@@ -6,7 +6,7 @@ tags: [milestone]
 # Phase 0: Foundation and deployment pipeline
 
 ## Delivered
-- Public repo [RavidEliav/foresight](https://github.com/RavidEliav/foresight) with `main` + `dev`, PR template, MIT license
+- Public repo [RavidEliav/foresight](https://github.com/RavidEliav/foresight) with `main` + `dev`, PR template, MIT license (replaced by PolyForm Noncommercial in Phase 9)
 - Python 3.11 project: settings, logging, seeds, run manifest, mock-aware LLM factory
 - CrewAI Flow skeleton: placeholder stages, 3 validation gates, graceful failure with `failure_report.md`
 - Streamlit app shell: 5 pages, environment badge, passcode-protected "Run pipeline"

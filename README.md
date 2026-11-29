@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Supabase-Postgres%20%2B%20pgvector-34D399?logo=supabase&logoColor=white&labelColor=0B1220" alt="Supabase Postgres and pgvector">
   <img src="https://img.shields.io/badge/Google-sign--in-A78BFA?logo=google&logoColor=white&labelColor=0B1220" alt="Google sign-in">
   <img src="https://img.shields.io/badge/Railway-main%20%2B%20dev-22D3EE?logo=railway&logoColor=white&labelColor=0B1220" alt="Railway main and dev">
-  <img src="https://img.shields.io/badge/license-MIT-94A3B8?labelColor=0B1220" alt="MIT license">
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-94A3B8?labelColor=0B1220" alt="PolyForm Noncommercial license">
 </p>
 
 <p align="center">
@@ -223,4 +223,4 @@ docs/           Obsidian vault: requirements, 38 decisions (ADRs), milestones, r
 
 ## License
 
-MIT, see [LICENSE](LICENSE). SECOM data: CC BY 4.0 (UCI).
+[PolyForm Noncommercial 1.0.0](LICENSE): you may read, run and change Foresight for study, research and other noncommercial purposes. Commercial use needs written permission from the author. Copyright (c) 2026 Ravid Eliav. SECOM data: CC BY 4.0 (UCI).

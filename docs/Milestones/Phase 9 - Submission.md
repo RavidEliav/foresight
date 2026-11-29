@@ -73,3 +73,7 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
   - Hebrew notes in PowerPoint need right-to-left paragraphs (`rtl="1"`, aligned right, `lang="he-IL"`). Without them, English words and numbers shuffled the sentences.
   - A blur filter on the background glows made Chrome rasterize every PDF page (13 MB); plain radial gradients halved it.
   - A file open in PowerPoint or a PDF viewer can't be overwritten: close it before rebuilding.
+
+## License
+- MIT was replaced by **PolyForm Noncommercial 1.0.0** (the standard text, with a `Required Notice:` copyright line on top). The code can be read, run and changed for study, research and other noncommercial uses; commercial use needs Ravid's written permission. The repo stays public, for the graders and the slides' QR code.
+- MIT can't be taken back from copies made while it applied (no forks existed when it changed).

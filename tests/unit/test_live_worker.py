@@ -15,6 +15,9 @@ class FakeStore:
         self.sessions, self.runs, self.measurements = {}, {}, []
         self.events, self.reviews, self.controls = [], [], {}
 
+    def address(self, settings):
+        return "fake://"
+
     def create_session(self, url, environment, source, runs_per_minute=1.0, speed=1.0):
         sid = len(self.sessions) + 1
         self.sessions[sid] = {"session_id": sid, "environment": environment, "source": source,

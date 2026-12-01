@@ -25,7 +25,7 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
 - **What it shows, in order:**
   1. title cards: the intro, the challenge (SECOM in numbers) and how it works
   2. the sign-in page of `main`
-  3. one take through the local app:
+  3. one take through the live app (`main`):
      - a real SECOM analysis, fast-forwarded to 18 seconds; the badge shows the real time
      - Data quality and Data insights
      - Model: all four chart tabs (risk scores, important sensors, alarms vs outcomes, precision-recall)
@@ -33,7 +33,7 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
      - Line replay at 3 runs/s to the end of the test period, shown 10 times faster
      - Trends, and a real question on Ask Foresight
   4. title cards: RAG, the phone, deployment, the results and the links
-- **Why the local app:** `main` needs a Google sign-in, which the script cannot do. The local app looks the same: the local badge is hidden and the top bar says "Hi, Ravid".
+- **Recorded on `main`** (Nov 29, `--live --cdp`): Google blocks sign-in in a browser the script starts, so Ravid starts Chrome himself (its own profile, with a debugging port), signs in, and the script connects to that window. The sign-in screen is recorded in a second, signed-out window. The analysis it runs (Analysis 16) stays in `main`'s history. The first version was recorded on a local app, since the script couldn't sign in.
 - **How it is recorded:**
   - Chrome runs full screen on the second monitor, and ffmpeg records that screen at 60 fps (Desktop Duplication, `ddagrab`). The first version used the DevTools screencast, which gave 10 to 25 frames a second and looked choppy. A magenta corner, shown and removed at the start of each clip, lines the recording up with the script's clock.
   - Windows must stay unlocked: while it is locked the screen capture is black.
@@ -77,3 +77,11 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
 ## License
 - MIT was replaced by **PolyForm Noncommercial 1.0.0** (the standard text, with a `Required Notice:` copyright line on top). The code can be read, run and changed for study, research and other noncommercial uses; commercial use needs Ravid's written permission. The repo stays public, for the graders and the slides' QR code.
 - MIT can't be taken back from copies made while it applied (no forks existed when it changed).
+
+## Release (#88)
+- Released to `main` on Nov 29 as a merge commit (3666170): the README, the video and slide scripts, the slides and the license. No app code changed. CI and the deployed tests passed on `dev` and on `main`.
+
+## Vault close-out
+- **Lessons learned**, one note an area in `Lessons-Learned/`: [[CrewAI and agents]] · [[Data and modeling]] · [[Deployment and infrastructure]] · [[Testing]] · [[Working with AI coding assistants]] · [[Product, UX and submission]].
+- **Final copies** of the reference analysis, so Obsidian can show them: `Model/` (model card, evaluation report) and `Results/` (engineering report, insights, investigation, and the 10 charts in `Results/figures/`). The working files stay in `artifacts/reference/`.
+- **Still to do:** the video's links (YouTube, unlisted) in the README, Home and slide 12, then the `v1.0` release. After Dec 9: the final backup to `main`.

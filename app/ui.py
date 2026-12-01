@@ -379,7 +379,7 @@ def sidebar_nav(pages: list, current) -> None:
     with st.sidebar.container(key="nav"):
         for page in pages:
             active = page.url_path == current.url_path
-            with st.container(key="nav-active" if active else f"nav-{page.url_path or 'home'}"):
+            with st.container(key="nav-active" if active else f"nav-{page.url_path or 'start'}"):
                 st.page_link(page, label=page.title, icon=page.icon, width="stretch")
 
 

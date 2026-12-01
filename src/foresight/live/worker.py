@@ -39,9 +39,7 @@ MAX_STEP_MIN = 30.0   # line minutes moved in one tick at most (a long pause doe
 
 class Worker:
     def __init__(self, settings: Settings, source=None, learn: LearnConfig | None = None):
-        if not settings.database_url:
-            raise SystemExit("the live line needs SUPABASE_DB_URL")
-        self.settings, self.url = settings, settings.database_url
+        self.settings, self.url = settings, store.address(settings)  # SQLite without Supabase
         self.env = settings.environment
         self.folder = settings.resolve(settings.paths.runs_dir) / "live"
         self.folder.mkdir(parents=True, exist_ok=True)

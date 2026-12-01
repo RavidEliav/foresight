@@ -6,7 +6,8 @@ and the Data page counts them. The checks compare the step with the control limi
 from the finished runs (no labels needed):
 
 - **missing:** many of the sensors that are usually measured have no value
-- **out of range:** several sensors far outside anything seen (robust z-score above 10)
+- **out of range:** several sensors far outside anything seen in the finished runs (beyond
+  their 0.5% to 99.5% range by more than that range's width)
 """
 
 from __future__ import annotations
@@ -17,8 +18,7 @@ from foresight.live.learner import POSITION, Limits
 from foresight.live.process import step_sensors
 
 MISSING_SHARE = 0.3   # a step with more of its usual sensors missing is flagged
-FAR_Z = 10.0          # a value this far from the median (in robust SDs) is out of range
-FAR_COUNT = 3         # ...and a step with at least this many such sensors is flagged
+FAR_COUNT = 3         # a step with at least this many sensors out of range is flagged
 
 
 def check_step(step: int, values: dict[str, float | None], limits: Limits | None) -> list[dict]:
@@ -39,9 +39,11 @@ def check_step(step: int, values: dict[str, float | None], limits: Limits | None
         value = values.get(n)
         if value is None:
             continue
-        z = abs(value - limits.median[POSITION[n]]) / limits.scale[POSITION[n]]
-        if z > FAR_Z:
-            far.append((n, round(float(z), 1)))
+        i = POSITION[n]
+        width = limits.high[i] - limits.low[i]
+        if width > 0 and not limits.low[i] - width <= value <= limits.high[i] + width:
+            beyond = (value - limits.high[i] if value > limits.high[i] else limits.low[i] - value)
+            far.append((n, round(float(beyond / width), 1)))
     if len(far) >= FAR_COUNT:
         far.sort(key=lambda item: -item[1])
         out.append({"check": "out_of_range", "step": step, "count": len(far),

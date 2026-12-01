@@ -1,18 +1,38 @@
 """The live line in Supabase Postgres (ADR-039): the worker writes, the pages read.
 
 One short connection per call, like the run registry. The worker writes one batch a tick (a
-few seconds of line time) in one transaction.
+few seconds of line time) in one transaction. A ``sqlite:///path`` address uses the same
+functions on SQLite (``store_local``), for local runs and tests without Postgres.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from foresight.live import store_local
 from foresight.registry.db import connect
+
+
+def _either(fn):
+    """Postgres, or SQLite for a sqlite:/// address."""
+    @functools.wraps(fn)
+    def call(url: str, *args, **kwargs):
+        if url.startswith("sqlite:"):
+            return getattr(store_local, fn.__name__)(url, *args, **kwargs)
+        return fn(url, *args, **kwargs)
+    return call
+
+
+def address(settings) -> str:
+    """The live line's store: Supabase Postgres, or a local SQLite file without it."""
+    if settings.database_url:
+        return settings.database_url
+    return f"sqlite:///{settings.resolve(settings.paths.runs_dir) / 'live' / 'live.db'}"
 
 
 def _json(value):
@@ -30,6 +50,7 @@ def _json(value):
 
 # --- sessions ----------------------------------------------------------------------------------
 
+@_either
 def create_session(url: str, environment: str, source: str, runs_per_minute: float = 1.0,
                    speed: float = 1.0) -> int:
     with connect(url) as conn:
@@ -40,6 +61,7 @@ def create_session(url: str, environment: str, source: str, runs_per_minute: flo
     return int(row[0])
 
 
+@_either
 def current_session(url: str, environment: str) -> dict | None:
     with connect(url) as conn, conn.cursor(row_factory=dict_row) as cur:
         return cur.execute(
@@ -48,6 +70,7 @@ def current_session(url: str, environment: str) -> dict | None:
             "order by session_id desc limit 1", [environment]).fetchone()
 
 
+@_either
 def sessions(url: str, environment: str) -> list[dict]:
     with connect(url) as conn, conn.cursor(row_factory=dict_row) as cur:
         return cur.execute(
@@ -56,6 +79,7 @@ def sessions(url: str, environment: str) -> list[dict]:
             [environment]).fetchall()
 
 
+@_either
 def request(url: str, session_id: int, control: dict) -> None:
     """A developer's request (pause, resume, speed, stop); the worker applies it."""
     with connect(url) as conn:
@@ -63,6 +87,7 @@ def request(url: str, session_id: int, control: dict) -> None:
                      [_json(control), session_id])
 
 
+@_either
 def take_request(url: str, session_id: int) -> dict | None:
     with connect(url) as conn, conn.transaction():
         row = conn.execute(
@@ -75,6 +100,7 @@ def take_request(url: str, session_id: int) -> dict | None:
     return None
 
 
+@_either
 def set_status(url: str, session_id: int, status: str, **fields) -> None:
     sets, values = ["status = %s", "heartbeat_at = now()"], [status]
     if status in ("finished", "stopped"):
@@ -90,6 +116,7 @@ def set_status(url: str, session_id: int, status: str, **fields) -> None:
 
 # --- the worker's batch ------------------------------------------------------------------------
 
+@_either
 def write_tick(url: str, session_id: int, line_minutes: float, runs: list[dict],
                measurements: list[dict], events: list[dict], summary: dict | None) -> None:
     """Everything one tick produced, in one transaction; also the heartbeat."""
@@ -123,6 +150,7 @@ def write_tick(url: str, session_id: int, line_minutes: float, runs: list[dict],
             [line_minutes, _json(summary) if summary is not None else None, session_id])
 
 
+@_either
 def add_review(url: str, session_id: int, review: dict) -> None:
     with connect(url) as conn:
         conn.execute(
@@ -133,6 +161,7 @@ def add_review(url: str, session_id: int, review: dict) -> None:
              review["labels"], review["fails"], _json(review)])
 
 
+@_either
 def set_report(url: str, session_id: int, review: int, report: str | None, status: str) -> None:
     with connect(url) as conn:
         conn.execute("update foresight.live_reviews set report = %s, report_status = %s "
@@ -146,16 +175,19 @@ def _rows(url: str, sql: str, params: list) -> list[dict]:
         return cur.execute(sql, params).fetchall()
 
 
+@_either
 def runs_on_line(url: str, session_id: int) -> list[dict]:
     return _rows(url, "select * from foresight.live_runs where session_id = %s and "
                       "status <> 'done' order by started_at", [session_id])
 
 
+@_either
 def finished_runs(url: str, session_id: int, limit: int = 500) -> list[dict]:
     return _rows(url, "select * from foresight.live_runs where session_id = %s and "
                       "status = 'done' order by updated_at desc limit %s", [session_id, limit])
 
 
+@_either
 def events(url: str, session_id: int, limit: int = 50, kinds: tuple[str, ...] | None = None,
            since: str | None = None) -> list[dict]:
     where, params = ["session_id = %s"], [session_id]
@@ -169,11 +201,13 @@ def events(url: str, session_id: int, limit: int = 50, kinds: tuple[str, ...] | 
                       "order by event_id desc limit %s", [*params, limit])
 
 
+@_either
 def reviews(url: str, session_id: int) -> list[dict]:
     return _rows(url, "select * from foresight.live_reviews where session_id = %s "
                       "order by review", [session_id])
 
 
+@_either
 def measurements(url: str, session_id: int, step: int, limit: int = 200) -> list[dict]:
     """The latest values a step measured (newest first)."""
     return _rows(url, "select run_key, measured_at, sensor_values from "

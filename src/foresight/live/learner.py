@@ -94,6 +94,8 @@ class Limits:
             warnings.simplefilter("ignore", RuntimeWarning)
             self.median = np.nanmedian(X, axis=0)
             self.scale = 1.4826 * np.nanmedian(np.abs(X - self.median), axis=0)
+            # the range seen (0.5% to 99.5%): the live Data Contract's out-of-range check
+            self.low, self.high = np.nanpercentile(X, [0.5, 99.5], axis=0)
         self.z_limit, self.runs = z_limit, len(X)
 
     def share(self, X: np.ndarray, step: int) -> np.ndarray:

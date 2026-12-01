@@ -6,15 +6,24 @@ from datetime import UTC, datetime
 import pytest
 
 TEST_DB_URL = os.getenv("FORESIGHT_TEST_DB_URL")  # a throwaway Postgres (CI service container)
-pytestmark = pytest.mark.skipif(not TEST_DB_URL,
-                                reason="set FORESIGHT_TEST_DB_URL to a throwaway Postgres")
 
 
-def test_a_session_ticks_reviews_and_is_read_back():
-    from foresight.live import store
+@pytest.fixture(params=["sqlite", "postgres"])
+def url(request, tmp_path):
+    if request.param == "sqlite":
+        return f"sqlite:///{tmp_path / 'live.db'}"
+    if not TEST_DB_URL:
+        pytest.skip("set FORESIGHT_TEST_DB_URL to a throwaway Postgres")
     from foresight.registry.migrate import migrate
 
     migrate(TEST_DB_URL)
+    return TEST_DB_URL
+
+
+def test_a_session_ticks_reviews_and_is_read_back(url):
+    from foresight.live import store
+
+    TEST_DB_URL = url  # noqa: N806 (the same checks on both stores)
     env = f"test-{datetime.now(UTC).timestamp():.0f}"
     sid = store.create_session(TEST_DB_URL, env, "secom")
     assert store.current_session(TEST_DB_URL, env)["status"] == "running"

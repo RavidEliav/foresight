@@ -164,10 +164,11 @@ def interruption_cause(settings: Settings, run_dir: Path,
 
 def start_run(settings: Settings, upload: bytes | None = None,
               upload_name: str | None = None, scenario: dict | None = None,
-              user: str = "") -> str:
+              user: str = "", label: str | None = None) -> str:
     """Create the run folder and start the pipeline in a background process. ``scenario``
     (kind, intensity, seed) runs a synthetic variation of SECOM instead (Phase 8.3); ``user``
-    is the signed-in email that started it (Phase 8.6)."""
+    is the signed-in email that started it (Phase 8.6); ``label`` names the dataset (the live
+    line's reviews, Phase 10)."""
     with _START_LOCK:
         check_can_start(settings)
         prune_runs(settings)
@@ -176,11 +177,11 @@ def start_run(settings: Settings, upload: bytes | None = None,
         run_dir = runs_dir(settings) / run_id
         run_dir.mkdir(parents=True)
         command = [sys.executable, "-m", "foresight.cli", "run", "--run-id", run_id]
-        label = "SECOM (UCI)"
+        given, label = label, "SECOM (UCI)"
         if upload is not None:
             (run_dir / UPLOAD_FILE).write_bytes(upload)
             command += ["--dataset", str(run_dir / UPLOAD_FILE)]
-            label = f"Uploaded CSV ({upload_name or UPLOAD_FILE})"
+            label = given or f"Uploaded CSV ({upload_name or UPLOAD_FILE})"
         elif scenario is not None:
             from foresight.data.scenarios import SCENARIO_FILE, Scenario
 

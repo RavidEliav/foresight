@@ -43,6 +43,9 @@ class FakeStore:
     def add_review(self, url, sid, review):
         self.reviews.append((sid, review))
 
+    def set_report(self, url, sid, review, report, status):
+        self.reports = getattr(self, "reports", []) + [(sid, review, report, status)]
+
 
 @pytest.fixture
 def worker(monkeypatch, tmp_path):

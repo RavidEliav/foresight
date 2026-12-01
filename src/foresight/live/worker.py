@@ -35,6 +35,10 @@ log = get_logger("live")
 TICK_S = 2.0          # real seconds between ticks
 SAVE_EVERY_S = 180.0  # the state is saved this often (and after every review)
 MAX_STEP_MIN = 30.0   # line minutes moved in one tick at most (a long pause doesn't flood)
+# the agents' review: the full CrewAI analysis of the latest finished runs, after a review
+ANALYSIS_EVERY_S = 1800.0   # at most this often (each costs about 1 US cent of LLM calls)
+ANALYSIS_MIN_RUNS = 300     # enough finished runs (and failures) for the analysis's gates
+ANALYSIS_WINDOW = 600       # the latest finished runs it analyses
 
 
 class Worker:
@@ -54,6 +58,8 @@ class Worker:
         self.learner: Learner | None = None
         self.runs: dict[str, dict] = {}   # what the database holds for runs on the line
         self.saved_at = 0.0
+        self.index_of: dict[str, int] = {}  # run key -> its index in the source
+        self.analysed_at = 0.0              # wall time of the last agents' analysis
 
     # --- sessions ------------------------------------------------------------------------
 
@@ -66,6 +72,7 @@ class Worker:
             self.session, self.learner = session, saved["learner"]
             self.line = Line(self.source, LineConfig(seed=saved["seed"]), state=saved["line"])
             self.runs = saved["runs"]
+            self.index_of = saved.get("index_of", {})
             log.info("live session %s resumed at line minute %.0f", session["session_id"],
                      self.line.clock)
             return
@@ -79,7 +86,7 @@ class Worker:
         self.session = store.current_session(self.url, self.env)
         self.line = Line(self.source, LineConfig(seed=self.settings.seed + sid))
         self.learner = Learner(self.learn)
-        self.runs = {}
+        self.runs, self.index_of = {}, {}
         self.save()
         log.info("live session %s started (%s)", sid, self.source.name)
 
@@ -134,6 +141,7 @@ class Worker:
             run = self.runs.get(event.key)
             if event.kind == "start":
                 spec = self.source.run(event.index)
+                self.index_of[event.key] = event.index
                 run = self.runs[event.key] = {
                     "key": event.key, "index": event.index, "step": 0, "status": "running",
                     "started_at": datetime.now(UTC), "risks": {}, "data_flags": [],
@@ -179,11 +187,52 @@ class Worker:
             self.runs.pop(key, None)
         for review in reviews:
             store.add_review(self.url, sid, review)
+            self.analyse(review)
             self.save()
         if self.line.finished:
             store.set_status(self.url, sid, "finished")
             self.session["status"] = "finished"
             log.info("live session %s finished: every run has been through the line", sid)
+
+    def analyse(self, review: dict) -> None:
+        """Hand the latest finished runs to the agents: the full CrewAI analysis (Data Contract,
+        four crews, the cited engineering report, the chat index) runs in the background on
+        them, like an uploaded CSV. Its run id is kept with the review."""
+        from foresight import jobs
+
+        sid, number = self.session["session_id"], review["review"]
+        finished = len(self.learner.outcomes)
+        if finished < ANALYSIS_MIN_RUNS or time.time() - self.analysed_at < ANALYSIS_EVERY_S:
+            store.set_report(self.url, sid, number, None, "skipped")
+            return
+        keys = [k for k, _ in self.learner.outcomes[-ANALYSIS_WINDOW:]]
+        try:
+            run_id = jobs.start_run(
+                self.settings, upload=self.window_csv(keys), upload_name="line-review.csv",
+                user="the line", label=f"Line review {number} · runs {keys[0]} to {keys[-1]}")
+        except jobs.RunLimitError as exc:
+            log.info("agents' review %s not started: %s", number, exc)
+            store.set_report(self.url, sid, number, None, "skipped")
+            return
+        self.analysed_at = time.time()
+        store.set_report(self.url, sid, number, run_id, "started")
+        log.info("agents' review %s started: analysis %s on %d runs", number, run_id, len(keys))
+
+    def window_csv(self, keys: list[str]) -> bytes:
+        """The finished runs in the upload layout (timestamp, label, sensors), in time order."""
+        import pandas as pd
+
+        from foresight.data.secom import feature_names, to_upload_csv
+
+        rows = []
+        start = datetime(2008, 1, 1)
+        for i, key in enumerate(keys):
+            spec = self.source.run(self.index_of[key])
+            rows.append({"run_id": i, "timestamp": spec.origin_time or start.replace(
+                minute=0) + pd.Timedelta(minutes=i), "label_raw": 1 if spec.fail else -1,
+                **dict(zip(feature_names(len(spec.values)), spec.values, strict=True))})
+        frame = pd.DataFrame(rows).sort_values("timestamp", kind="stable")
+        return to_upload_csv(frame)
 
     def summary(self) -> dict:
         learner = self.learner
@@ -213,7 +262,8 @@ class Worker:
     def save(self) -> None:
         temp = self.path.with_suffix(".tmp")
         joblib.dump({"session_id": self.session["session_id"], "seed": self.line.config.seed,
-                     "line": self.line.state(), "learner": self.learner, "runs": self.runs},
+                     "line": self.line.state(), "learner": self.learner, "runs": self.runs,
+                     "index_of": self.index_of},
                     temp, compress=3)
         os.replace(temp, self.path)
         self.saved_at = time.monotonic()

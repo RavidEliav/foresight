@@ -15,12 +15,15 @@
   challenger on the latest runs with what the line actually scored live. It is promoted only
   if it does at least as well; then it is refitted on every finished run.
 - **Alarms.** Each step has a threshold; a run alarms at the first step its risk crosses it.
-  The thresholds are re-tuned at every review so that about ``alarm_budget`` of the runs alarm
-  at some step; while there are few runs to tune on, the line alarms less.
+  The thresholds are tuned so that about ``alarm_budget`` of the runs alarm at some step: at a
+  promotion on the new model's out-of-sample scores, then every few runs on the scores the
+  current model actually gave live (no labels needed, so the alarm rate holds under drift).
+  While there are few runs to tune on, the line alarms less.
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -55,6 +58,8 @@ class LearnConfig:
     z_limit: float = 3.0        # control limits: robust z-score
     limits_after: int = 30      # control limits once this many runs have finished
     limits_every: int = 25      # ...refitted every this many finished runs
+    track_every: int = 25       # alarm thresholds follow the live scores every this many runs
+    track_min: int = 40         # ...once the current model has scored a step this many times
     cv_folds: int = 3
     trees: int = 200
     seed: int = 42
@@ -85,8 +90,10 @@ class Limits:
     """Robust control limits per sensor (median and MAD), fitted on runs without their labels."""
 
     def __init__(self, X: np.ndarray, z_limit: float = 3.0):
-        self.median = np.nanmedian(X, axis=0)
-        self.scale = 1.4826 * np.nanmedian(np.abs(X - self.median), axis=0)
+        with warnings.catch_warnings():  # a sensor never measured has no limits (NaN)
+            warnings.simplefilter("ignore", RuntimeWarning)
+            self.median = np.nanmedian(X, axis=0)
+            self.scale = 1.4826 * np.nanmedian(np.abs(X - self.median), axis=0)
         self.z_limit, self.runs = z_limit, len(X)
 
     def share(self, X: np.ndarray, step: int) -> np.ndarray:
@@ -127,6 +134,7 @@ class Version:
     number: int
     steps: dict[int, StepModel]
     thresholds: dict[int, float] = field(default_factory=dict)
+    quantile: float = 0.95      # each step's threshold: this quantile of its scores
 
     def score(self, step: int, X: np.ndarray) -> np.ndarray:
         model = self.steps[step]
@@ -143,6 +151,7 @@ class Learner:
         self.risk: dict[str, dict[int, float]] = {}  # live scores: run -> step -> risk
         self.scored_by: dict[str, dict[int, int]] = {}  # run -> step -> model version
         self.alarm: dict[str, int] = {}              # run -> the first step that alarmed
+        self.log: list[tuple[int, int, float]] = []  # every live score: (step, version, risk)
         self.champion: Version | None = None          # version 0 until the first model
         self.reviews: list[dict] = []                # every review, promoted or not
         self._since_review = 0
@@ -158,6 +167,7 @@ class Learner:
             return {"risk": None, "alarm": False, "version": None}
         risk = float(self.champion.score(step, row[None, :])[0])
         self.risk.setdefault(key, {})[step] = risk
+        self.log.append((step, self.champion.number, risk))
         self.scored_by.setdefault(key, {})[step] = self.champion.number
         alarm = False
         threshold = self.champion.thresholds.get(step)
@@ -170,6 +180,8 @@ class Learner:
         self.outcomes.append((key, bool(fail)))
         self._since_review += 1
         n = len(self.outcomes)
+        if self._version_number() > 0 and n % self.cfg.track_every == 0:
+            self._track()
         if self._model_ready():
             if self._version_number() == 0 or self._since_review >= self.cfg.retrain_every:
                 return self.review()
@@ -199,9 +211,19 @@ class Learner:
         limits = Limits(X, self.cfg.z_limit)
         version = Version(0, {s: StepModel("limits", None, [], limits) for s in STEPS})
         recent = X[-self.cfg.recent:]
-        version.thresholds = self._thresholds(
+        version.thresholds, version.quantile = self._thresholds(
             np.column_stack([limits.share(recent, s) for s in STEPS]))
         self.champion = version
+
+    def _track(self) -> None:
+        """Each step's threshold follows the scores the current model gave live at that step
+        (the same quantile as when it was tuned; no labels needed)."""
+        number = self._version_number()
+        for step in STEPS:
+            live = [r for s, v, r in self.log[-N_STEPS * self.cfg.recent:]
+                    if s == step and v == number][-self.cfg.recent:]
+            if len(live) >= self.cfg.track_min:
+                self.champion.thresholds[step] = float(np.quantile(live, self.champion.quantile))
 
     # --- reviews -----------------------------------------------------------------------------
 
@@ -238,7 +260,7 @@ class Learner:
                                      if s is not None])
         else:
             calibration = live_scores if live_scores is not None else trial_scores
-        self.champion.thresholds = self._thresholds(calibration)
+        self.champion.thresholds, self.champion.quantile = self._thresholds(calibration)
 
         best = self.champion.steps
         review = {
@@ -250,6 +272,7 @@ class Learner:
             "cv_pr_auc": {s: _round(cv[s].get((best[s].family, best[s].window))) for s in cv},
             "features": {s: len(best[s].features) for s in best},
             "thresholds": {s: _round(t) for s, t in self.champion.thresholds.items()},
+            "quantile": _round(self.champion.quantile),
             "calibration_runs": len(calibration),
             "top_sensors": best[N_STEPS].top_sensors(),
             "metrics": self.metrics(),
@@ -335,10 +358,11 @@ class Learner:
         values = [v for v in values if v is not None]
         return float(np.mean(values)) if values else None
 
-    def _thresholds(self, scores: np.ndarray) -> dict[int, float]:
+    def _thresholds(self, scores: np.ndarray) -> tuple[dict[int, float], float]:
         """One quantile for every step, chosen so that about alarm_budget of the runs cross
-        their step's threshold at some step (less while there are few runs to tune on)."""
-        target = self.cfg.alarm_budget * min(1.0, len(scores) / self.cfg.calibrate_min)
+        their step's threshold at some step (less while the line has few finished runs)."""
+        early = min(1.0, len(self.outcomes) / self.cfg.calibrate_min)
+        target = self.cfg.alarm_budget * early
         lo, hi = 0.5, 1.0
         for _ in range(30):
             q = (lo + hi) / 2
@@ -346,7 +370,7 @@ class Learner:
             share = (scores >= limits).any(axis=1).mean()
             lo, hi = (q, hi) if share > target else (lo, q)
         limits = np.quantile(scores, hi, axis=0)
-        return {s: float(limits[s - 1]) for s in STEPS}
+        return {s: float(limits[s - 1]) for s in STEPS}, float(hi)
 
     # --- what the line has done ------------------------------------------------------------
 

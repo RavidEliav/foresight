@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://foresight-ai.up.railway.app"><b>Live app</b></a> ·
+  <a href="https://youtu.be/lTaBJutycHg"><b>Demo video</b></a> (<a href="https://youtu.be/Otx33dST_yw">Hebrew</a>) ·
   <a href="#see-it">Screenshots</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#rag-and-embeddings">RAG</a> ·

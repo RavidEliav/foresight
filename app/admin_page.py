@@ -16,8 +16,9 @@ SPEEDS = [1, 5, 20, 60]
 def render(settings: Settings, viewer, analyses=None) -> None:
     live_view.style()
     ui.page_header("Admin")
-    line, run, users, activity = st.tabs(["Line controls", "Run an analysis", "Users & access",
-                                          "Activity"])
+    names = ["Line controls", "Run an analysis", "Users & access", "Activity"]
+    opened = st.session_state.pop("admin_tab", None)  # from the Line page's button
+    line, run, users, activity = st.tabs(names, default=opened if opened in names else None)
     with line:
         controls(settings)
     with run:  # the CrewAI analysis on demand: SECOM, an uploaded CSV or a scenario
@@ -35,7 +36,11 @@ def render(settings: Settings, viewer, analyses=None) -> None:
 
 def controls(settings: Settings) -> None:
     url = live_view.address(settings)
-    session = store.current_session(url, settings.environment)
+    try:
+        session = store.current_session(url, settings.environment)
+    except Exception:  # noqa: BLE001 (a database or network problem)
+        st.warning("The live line can't be reached right now.", icon=":material/cloud_off:")
+        return
     if session is None:
         st.info("No line session yet: the worker starts one when it starts.",
                 icon=":material/precision_manufacturing:")

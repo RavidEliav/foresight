@@ -19,9 +19,24 @@ def address(settings: Settings) -> str:
     return store.address(settings)
 
 
-@st.cache_data(ttl=2, show_spinner=False)
 def snapshot(url: str, environment: str) -> dict:
-    """The current session and what is on the line now (one read for all the viewers)."""
+    """The current session and what is on the line now. An unreachable store gives no session
+    and an error (the page says the line can't be reached instead of failing)."""
+    try:
+        return _snapshot(url, environment)
+    except Exception as exc:  # noqa: BLE001 (a database or network problem)
+        from foresight.utils.logging import get_logger, redact
+
+        get_logger("live").warning("live line unreachable: %s: %s", type(exc).__name__,
+                                   redact(exc))
+        return {"session": None, "error": type(exc).__name__}
+
+
+snapshot.clear = lambda: _snapshot.clear()
+
+
+@st.cache_data(ttl=2, show_spinner=False)
+def _snapshot(url: str, environment: str) -> dict:
     session = store.current_session(url, environment)
     if not session:
         return {"session": None}
@@ -43,6 +58,18 @@ def reviews(url: str, session_id: int) -> list[dict]:
 @st.cache_data(ttl=5, show_spinner=False)
 def measurements(url: str, session_id: int, step: int, limit: int = 200) -> list[dict]:
     return store.measurements(url, session_id, step, limit)
+
+
+def unavailable(snap: dict, icon: str) -> bool:
+    """Say why there is nothing to show (unreachable, or not started); True if so."""
+    if snap.get("error"):
+        st.warning("The live line can't be reached right now. Please try again in a minute.",
+                   icon=":material/cloud_off:")
+        return True
+    if snap["session"] is None:
+        st.info("The line hasn't started yet. It starts with the worker.", icon=icon)
+        return True
+    return False
 
 
 def running(session: dict) -> bool:

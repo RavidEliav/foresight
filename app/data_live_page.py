@@ -24,10 +24,9 @@ def render(settings: Settings) -> None:
     ui.page_header("Data")
     url = live_view.address(settings)
     snap = live_view.snapshot(url, settings.environment)
-    session = snap["session"]
-    if session is None:
-        st.info("The line hasn't started yet.", icon=":material/sensors:")
+    if live_view.unavailable(snap, ":material/sensors:"):
         return
+    session = snap["session"]
     st.html(live_view.status_line(session))
     sid = session["session_id"]
     left, right = st.columns([3, 2], vertical_alignment="bottom")

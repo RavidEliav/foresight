@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
+from streamlit.util import calc_hash
 
 from foresight import jobs
 from foresight.flow import run_pipeline
@@ -10,32 +11,41 @@ APP = str(Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py")
 
 
 def _app(home: bool = False) -> AppTest:
-    """The app, on New analysis (Phase 8.10: it opens on Home; Start a new analysis leads
-    there) or on Home."""
+    """The app on Admin, whose "Run an analysis" tab is the analysis on demand (Phase 10; the
+    Line page's Run an analysis button leads there), or on its start page, Line."""
     at = AppTest.from_file(APP, default_timeout=60).run()
     if not home and not at.exception:
-        at.button(key="home-new").click().run()
+        open_page(at, "admin")
     return at
 
 
-DEVELOPER_MENU = ["Home", "New analysis", "Data quality", "Data insights", "Model", "Findings",
-                  "Line replay", "Trends", "Ask Foresight", "My activity", "Users & access"]
+def open_page(at: AppTest, url_path: str) -> AppTest:
+    """Open a page of the app by its address (AppTest can't follow page links to pages that
+    st.navigation registers as functions; their script hash is the hash of the address)."""
+    at._page_hash = calc_hash(url_path)
+    return at.run()
+
+
+DEVELOPER_MENU = ["Line", "Data", "Model", "Findings", "Ask Foresight", "Admin"]
 
 
 def test_app_loads_with_brand_menu_and_environment_badge():
     """A local checkout without Google keys opens as a local developer (Phase 8.6)."""
     at = _app()
     assert not at.exception
-    assert at.title[0].value == "New analysis"
-    home = _app(home=True)  # Phase 8.10: the app opens on Home
-    assert not home.exception and home.title[0].value == "Home"
-    assert home.button(key="home-new").label == "Start a new analysis"
+    assert at.title[0].value == "Admin"
+    home = _app(home=True)  # Phase 10: the app opens on the live line
+    assert not home.exception and home.title[0].value == "Line"
+    assert home.button(key="home-new").label == "Run an analysis"
+    home.button(key="home-new").click().run()
+    assert home.title[0].value == "Admin"
     assert any("Environment: local" in md.value for md in at.sidebar.markdown)
     brand = at.sidebar.get("html")[0].proto.body
     assert "Semiconductor yield intelligence" in brand and "data:image/svg+xml" in brand
     links = [link.proto.label for link in at.sidebar.get("page_link")]
     assert links == DEVELOPER_MENU
-    assert not at.text_input  # no passcode anywhere
+    # no passcode anywhere (Admin's only text field adds a Google account)
+    assert [t.key for t in at.text_input] == ["add-email"]
     assert at.get("popover")[0].proto.popover.label == "Hi, Local"
 
 
@@ -185,7 +195,7 @@ def test_finished_run_shows_stages_gates_and_becomes_viewable(monkeypatch, secom
     assert "AI data analyst · done" in stepper
     assert stepper.count("fs-gate-pass") + stepper.count("fs-gate-warning") == 3
     assert "Analysis history (1)" in [e.label for e in at.expander]
-    at.run()  # the next rerun lists the new run first in the sidebar selector
+    open_page(at, "report")  # Findings lists the new run first in the sidebar selector
     selector = at.sidebar.selectbox(key="view_run")
     assert Path(selector.value).parent == jobs.runs_dir(secom_env)
     # Phase 8.8: the run saved its run report; it is downloaded under the sidebar's run
@@ -382,7 +392,9 @@ def test_an_archived_run_is_loaded_again_when_picked(monkeypatch):
     archive.make_stub(folder)
     assert not (folder / "validation_summary.json").exists()
 
-    at = _app()
+    at = _app(home=True)  # the line's database is unreachable here: the page says so
+    assert not at.exception
+    open_page(at, "report")
     assert not at.exception
     assert at.sidebar.selectbox(key="view_run").options[0].startswith("Analysis 1 · SECOM")
     assert (folder / "validation_summary.json").exists()  # loaded for the result pages

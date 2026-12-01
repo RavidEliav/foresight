@@ -48,7 +48,7 @@ _sync_registry(settings.database_url)
 
 def line_page() -> None:
     from app import line_page as page
-    page.render(settings)
+    page.render(settings, admin=ADMIN)
 
 
 def admin_page() -> None:
@@ -191,14 +191,15 @@ ACTIVITY = st.Page(activity_page, title="My activity", icon=":material/history:"
                    url_path="activity")
 FINDINGS = st.Page(report_page, title="Findings", icon=":material/description:",
                    url_path="report")
+ADMIN = (st.Page(admin_page, title="Admin", icon=":material/tune:", url_path="admin")
+         if VIEWER.developer else None)
 MENU = [
     st.Page(line_page, title="Line", icon=":material/precision_manufacturing:", default=True),
     st.Page(live_data_page, title="Data", icon=":material/sensors:", url_path="data"),
     st.Page(live_model_page, title="Model", icon=":material/model_training:", url_path="model"),
     FINDINGS,
     ASK,
-    *([st.Page(admin_page, title="Admin", icon=":material/tune:", url_path="admin")]
-      if VIEWER.developer else []),
+    *([ADMIN] if ADMIN else []),
 ]
 # Streamlit draws its own page menu above everything else in the sidebar; it is hidden so that
 # the brand comes first and the menu is drawn with page links (ui.sidebar_nav). My activity

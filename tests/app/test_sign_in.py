@@ -11,8 +11,7 @@ from foresight.settings import load_settings
 
 APP = str(Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py")
 DEVELOPER = "dev@example.com"
-USER_MENU = ["Home", "New analysis", "Data quality", "Data insights", "Model", "Findings",
-             "Line replay", "Ask Foresight", "My activity"]
+USER_MENU = ["Line", "Data", "Model", "Findings", "Ask Foresight"]  # Phase 10: no Admin
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +27,14 @@ def _app(email: str | None = None, name: str = "Ada Lovelace", issued: float | N
     at.user = ({"is_logged_in": False} if email is None else
                {"is_logged_in": True, "email": email, "name": name, "email_verified": True,
                 "iat": issued or time.time()})
+    return at.run()
+
+
+def open_page(at: AppTest, url_path: str) -> AppTest:
+    """Open a page by its address (AppTest can't follow links to function pages)."""
+    from streamlit.util import calc_hash
+
+    at._page_hash = calc_hash(url_path)
     return at.run()
 
 
@@ -80,7 +87,7 @@ def test_an_approved_user_gets_the_user_view_and_a_greeting():
     access.add_account(settings, "ada@example.com", "user", DEVELOPER)
     at = _app("ada@example.com")
     assert not at.exception
-    assert _menu(at) == USER_MENU  # no Trends, no Users & access
+    assert _menu(at) == USER_MENU  # no Admin
     assert at.get("popover")[0].proto.popover.label == "Hi, Ada"
     assert [t.value for t in at.toast] == ["Hi, Ada! You are signed in."]
     assert not any("Environment:" in m.value for m in at.sidebar.markdown)
@@ -108,18 +115,16 @@ def test_a_user_sees_only_their_own_runs_and_the_reference_run():
     access.add_account(settings, "ada@example.com", "user", DEVELOPER)
     _finished_run("20261122T090000000000Z", "ada@example.com")
     _finished_run("20261122T100000000000Z", "bob@example.com")
-    at = _app("ada@example.com")
+    at = open_page(_app("ada@example.com"), "report")  # the picker is on Findings and Ask
     assert not at.exception
     picker = at.sidebar.selectbox(key="view_run")
     assert picker.options == ["Analysis 1 · SECOM · 22 Nov, 09:00 UTC",
                               "Reference analysis · SECOM"]  # not bob's run
-    at.button(key="home-new").click().run()  # the history is on New analysis
-    assert [e.label for e in at.expander if "analyses" in e.label.lower()] == [
-        "Your analyses (1)"]
 
-    at = _app(DEVELOPER, "Ravid Eliav")  # the developer sees every run
+    at = open_page(_app(DEVELOPER, "Ravid Eliav"), "report")  # the developer sees every run
     assert len(at.sidebar.selectbox(key="view_run").options) == 3
-    at.button(key="home-new").click().run()
+    # Admin's Run an analysis tab lists them all
+    open_page(at, "admin")
     assert "Analysis history (2)" in [e.label for e in at.expander]
 
 
@@ -153,7 +158,7 @@ def test_a_user_asks_all_runs_only_about_their_runs_and_the_reference():
 
 def test_a_developer_gets_the_developer_view():
     at = _app(DEVELOPER, "Ravid Eliav")
-    assert _menu(at)[-1] == "Users & access" and "Trends" in _menu(at)
+    assert _menu(at)[-1] == "Admin"  # line controls, analyses, users and activity
     assert any("Environment: local" in m.value for m in at.sidebar.markdown)
     assert at.get("popover")[0].proto.popover.label == "Hi, Ravid"
 

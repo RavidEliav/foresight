@@ -17,19 +17,22 @@ TEST_X, DONE_X = N_STEPS + 1.35, N_STEPS + 2.55
 STATION_W = 0.84
 
 
-def render(settings: Settings) -> None:
+def render(settings: Settings, admin=None) -> None:
     live_view.style()
     ui.page_header("Line")
+    if admin is not None and ui.developer():  # the CrewAI analysis on demand, in Admin
+        with st.container(key="line-actions"):
+            if st.button("Run an analysis", key="home-new", icon=":material/play_arrow:"):
+                st.session_state["admin_tab"] = "Run an analysis"
+                st.switch_page(admin)
     url = live_view.address(settings)
 
     @st.fragment(run_every=live_view.REFRESH)
     def live() -> None:
         snap = live_view.snapshot(url, settings.environment)
-        session = snap["session"]
-        if session is None:
-            st.info("The line hasn't started yet. It starts with the worker.",
-                    icon=":material/precision_manufacturing:")
+        if live_view.unavailable(snap, ":material/precision_manufacturing:"):
             return
+        session = snap["session"]
         st.html(live_view.status_line(session))
         away(url, session)
         summary = session.get("summary") or {}

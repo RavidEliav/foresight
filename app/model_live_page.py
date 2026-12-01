@@ -18,10 +18,9 @@ def render(settings: Settings) -> None:
     ui.page_header("Model")
     url = live_view.address(settings)
     snap = live_view.snapshot(url, settings.environment)
-    session = snap["session"]
-    if session is None:
-        st.info("The line hasn't started yet.", icon=":material/model_training:")
+    if live_view.unavailable(snap, ":material/model_training:"):
         return
+    session = snap["session"]
     st.html(live_view.status_line(session))
     summary = session.get("summary") or {}
     reviews = [r["record"] for r in live_view.reviews(url, session["session_id"])]

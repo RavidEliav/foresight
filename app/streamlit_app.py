@@ -46,6 +46,11 @@ def _sync_registry(database_url: str) -> bool:
 _sync_registry(settings.database_url)
 
 
+def line_page() -> None:
+    from app import line_page as page
+    page.render(settings)
+
+
 def home_page() -> None:
     from app import home_page as page
 
@@ -169,7 +174,7 @@ def developer_only_page() -> None:
 
 # Every page's address, so a saved link or a home-screen shortcut opens the app (signed out:
 # the sign-in screen; a developer page for a user: a note) instead of "Page not found"
-PATHS = ["new", "data-quality", "eda", "model", "report", "replay", "trends", "ask",
+PATHS = ["home", "new", "data-quality", "eda", "model", "report", "replay", "trends", "ask",
          "activity", "users"]
 DEVELOPER_PATHS = ["trends", "users"]
 
@@ -209,7 +214,9 @@ NEW_ANALYSIS = st.Page(run_pipeline_page, title="New analysis", icon=":material/
 FINDINGS = st.Page(report_page, title="Findings", icon=":material/description:",
                    url_path="report")
 MENU = [
-    st.Page(home_page, title="Home", icon=":material/home:", default=True),
+    # Phase 10: the live line is the start page
+    st.Page(line_page, title="Line", icon=":material/precision_manufacturing:", default=True),
+    st.Page(home_page, title="Home", icon=":material/home:", url_path="home"),
     NEW_ANALYSIS,
     DATA_QUALITY,
     st.Page(eda_page, title="Data insights", icon=":material/bar_chart:", url_path="eda"),

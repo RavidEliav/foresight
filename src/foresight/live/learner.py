@@ -218,9 +218,17 @@ class Learner:
         self.champion = version
 
     def _track(self) -> None:
-        """Each step's threshold follows the scores the current model gave live at that step
-        (the same quantile as when it was tuned; no labels needed)."""
+        """Each step's threshold follows the scores the current model gave live at that step.
+        The quantile is steered so that the share of runs that actually alarmed (of the latest
+        finished runs) comes to alarm_budget: a feedback loop that needs no labels."""
         number = self._version_number()
+        latest = [k for k, _ in self.outcomes[-self.cfg.recent // 2:]]
+        if latest:
+            observed = sum(k in self.alarm for k in latest) / len(latest)
+            target = self.cfg.alarm_budget
+            exceed = (1 - self.champion.quantile) * min(2.0, max(0.5, target / max(observed,
+                                                                                 0.01)))
+            self.champion.quantile = float(min(0.999, max(0.5, 1 - exceed)))
         for step in STEPS:
             live = [r for s, v, r in self.log[-N_STEPS * self.cfg.recent:]
                     if s == step and v == number][-self.cfg.recent:]

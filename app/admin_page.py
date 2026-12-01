@@ -58,10 +58,15 @@ def controls(settings: Settings) -> None:
         if speed and float(speed) != current:
             _ask(url, sid, {"action": "speed", "value": speed})
     with right, st.popover("Reset the line", icon=":material/restart_alt:", width="stretch"):
-        st.markdown("A new session starts from the first SECOM run with **new models**. "
-                    "The current session stays in the history below.")
+        st.markdown("A new session starts with **new models**. The current session stays in "
+                    "the history below.")
+        source = st.radio("Runs", list(live_view.SOURCE_NAMES), key="admin-source",
+                          format_func=lambda s: live_view.SOURCE_NAMES[s],
+                          captions=["The 1,567 real runs, in time order (the headline "
+                                    "results)", "Built from SECOM's statistics, with a hidden "
+                                    "fault to find; labeled SYNTHETIC everywhere"])
         if st.button("Reset now", type="primary", key="admin-reset"):
-            _ask(url, sid, {"action": "reset"})
+            _ask(url, sid, {"action": "reset", "source": source})
     st.caption("At ×1 a run arrives about once a minute and a full pass of SECOM's 1,567 runs "
                "takes about 26 hours. The line keeps running when nobody is connected.")
     ui.section_label("Sessions")

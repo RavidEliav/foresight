@@ -27,7 +27,7 @@ from foresight.live.checks import check_step
 from foresight.live.learner import LearnConfig, Learner
 from foresight.live.line import Line, LineConfig
 from foresight.live.process import N_STEPS
-from foresight.live.sources import SecomReplay
+from foresight.live.sources import SecomReplay, SyntheticSource
 from foresight.settings import Settings, load_settings
 from foresight.utils.logging import get_logger, redact
 
@@ -47,11 +47,16 @@ class Worker:
         self.env = settings.environment
         self.folder = settings.resolve(settings.paths.runs_dir) / "live"
         self.folder.mkdir(parents=True, exist_ok=True)
-        if source is None:
+        if source is None:  # real SECOM first, then SYNTHETIC runs built from it
             raw_dir = settings.resolve(settings.paths.data_raw_dir)
             ensure_secom(raw_dir)
-            source = SecomReplay(load_raw(raw_dir))
-        self.source, self.learn = source, learn or LearnConfig(seed=settings.seed)
+            raw = load_raw(raw_dir)
+            self.sources = {"secom": SecomReplay(raw),
+                            "synthetic": SyntheticSource(raw, seed=settings.seed)}
+        else:
+            self.sources = {source.name: source}
+        self.source = next(iter(self.sources.values()))
+        self.learn = learn or LearnConfig(seed=settings.seed)
         self.stopping = False
         self.session: dict | None = None
         self.line: Line | None = None
@@ -68,7 +73,9 @@ class Worker:
         session = store.current_session(self.url, self.env)
         saved = self._load()
         if session and session["status"] in ("running", "paused") and saved and \
-                saved["session_id"] == session["session_id"]:
+                saved["session_id"] == session["session_id"] and \
+                session["source"] in self.sources:
+            self.source = self.sources[session["source"]]
             self.session, self.learner = session, saved["learner"]
             self.line = Line(self.source, LineConfig(seed=saved["seed"]), state=saved["line"])
             self.runs = saved["runs"]
@@ -81,8 +88,10 @@ class Worker:
             log.info("live session %s had no saved state: stopped", session["session_id"])
         self.new_session()
 
-    def new_session(self, speed: float = 1.0) -> None:
-        sid = store.create_session(self.url, self.env, self.source.name, speed=speed)
+    def new_session(self, speed: float = 1.0, source: str | None = None) -> None:
+        if source in self.sources:
+            self.source = self.sources[source]
+        sid =store.create_session(self.url, self.env, self.source.name, speed=speed)
         self.session = store.current_session(self.url, self.env)
         self.line = Line(self.source, LineConfig(seed=self.settings.seed + sid))
         self.learner = Learner(self.learn)
@@ -128,7 +137,7 @@ class Worker:
             store.set_status(self.url, sid, self.session["status"], speed=self.session["speed"])
         elif action == "reset":
             store.set_status(self.url, sid, "stopped")
-            self.new_session(speed=float(self.session["speed"]))
+            self.new_session(speed=float(self.session["speed"]), source=request.get("source"))
             return
         store.write_tick(self.url, sid, self.line.clock, [], [],
                          [{"kind": "control", "detail": request}], None)
@@ -193,6 +202,10 @@ class Worker:
             store.set_status(self.url, sid, "finished")
             self.session["status"] = "finished"
             log.info("live session %s finished: every run has been through the line", sid)
+            if self.source.name == "secom" and "synthetic" in self.sources:
+                # the real runs are all through: the line goes on with SYNTHETIC runs and new
+                # models (never mixed with the real session's)
+                self.new_session(speed=float(self.session["speed"]), source="synthetic")
 
     def analyse(self, review: dict) -> None:
         """Hand the latest finished runs to the agents: the full CrewAI analysis (Data Contract,
@@ -209,7 +222,9 @@ class Worker:
         try:
             run_id = jobs.start_run(
                 self.settings, upload=self.window_csv(keys), upload_name="line-review.csv",
-                user="the line", label=f"Line review {number} · runs {keys[0]} to {keys[-1]}")
+                user="the line", label=f"Line review {number}"
+                + (" · SYNTHETIC" if self.source.name != "secom" else "")
+                + f" · runs {keys[0]} to {keys[-1]}")
         except jobs.RunLimitError as exc:
             log.info("agents' review %s not started: %s", number, exc)
             store.set_report(self.url, sid, number, None, "skipped")

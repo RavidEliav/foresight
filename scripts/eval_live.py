@@ -18,15 +18,18 @@ sys.path.insert(0, str(ROOT / "src"))
 from foresight.data.secom import load_raw  # noqa: E402
 from foresight.live.learner import LearnConfig, Learner  # noqa: E402
 from foresight.live.line import Line  # noqa: E402
-from foresight.live.sources import SecomReplay  # noqa: E402
+from foresight.live.sources import SecomReplay, SyntheticSource  # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "runs" / "live-eval.json")
     parser.add_argument("--trees", type=int, default=200)
+    parser.add_argument("--source", choices=["secom", "synthetic"], default="secom")
+    parser.add_argument("--runs", type=int, default=1500, help="synthetic runs to replay")
     args = parser.parse_args()
-    source = SecomReplay(load_raw(ROOT / "data" / "raw"))
+    raw = load_raw(ROOT / "data" / "raw")
+    source = SecomReplay(raw) if args.source == "secom" else SyntheticSource(raw, n=args.runs)
     line, learner = Line(source), Learner(LearnConfig(trees=args.trees))
     began = time.time()
     while not line.finished:
@@ -43,7 +46,9 @@ def main() -> int:
                           f"{review['champion_pr_auc']} | live recall {m.get('recall')} "
                           f"precision {m.get('precision')} on {m.get('runs')} runs "
                           f"({time.time() - began:.0f} s)", flush=True)
-    result = {"reviews": learner.reviews, "final": learner.metrics(len(learner.outcomes)),
+    result = {"source": args.source, "reviews": learner.reviews,
+              "ground_truth": getattr(source, "ground_truth", None),
+              "final": learner.metrics(len(learner.outcomes)),
               "line_minutes": round(line.clock, 1)}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1), encoding="utf-8")

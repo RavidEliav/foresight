@@ -35,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 import wave
 from pathlib import Path
@@ -163,6 +164,7 @@ PRONOUNCE_HE = {
 
 FX_JS = r"""
 (() => {
+  if (/(^|\.)google\.com$/.test(location.hostname)) return;  // not on Google's sign-in
   const css = `
   #fx-cursor { position: fixed; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px;
     border-radius: 50%; border: 2px solid rgba(255,255,255,.92); z-index: 2147483600;
@@ -526,6 +528,12 @@ class Recorder:
         self.cues[name], self.energies[name] = [], [(0.0, energy)]
         self.voice_end = 0.0
 
+    def abort(self) -> None:
+        """Stop a screen capture left running by an error (else ffmpeg records on)."""
+        proc = getattr(self, "proc", None)
+        if proc and proc.poll() is None:
+            proc.kill()
+
     def speed(self, k: float) -> None:
         self.marks.append((time.time(), k))
 
@@ -743,14 +751,46 @@ def tab(page: Page, hand: Hand, name: str, wait_ms: int = 0, line: str = "") -> 
     page.wait_for_timeout(wait_ms)
 
 
-def walkthrough(page: Page, rec: Recorder, scenes: list[str]) -> None:
-    """Sign-in (main), then the local app from Home to Ask Foresight in one take."""
+# a clear layer over the page while the sign-in screen is recorded, so a click can't leave it
+BLOCK = """on => { let b = document.getElementById('fx-block');
+  if (on && !b) { b = document.createElement('div'); b.id = 'fx-block';
+    b.style.cssText = 'position:fixed;inset:0;z-index:2147483000;cursor:wait';
+    document.body.appendChild(b); }
+  if (!on && b) b.remove(); }"""
+YOUR_TURN = """() => { const b = document.createElement('div');
+  b.style.cssText = 'position:fixed;left:50%;top:24px;transform:translateX(-50%);'
+    + 'z-index:2147483001;padding:16px 28px;border-radius:14px;'
+    + 'background:#0E7490;color:#fff;font:600 20px Inter,sans-serif;'
+    + 'box-shadow:0 10px 40px rgba(0,0,0,.5);pointer-events:none';
+  b.textContent = 'Your turn: sign in with Google. The recording goes on by itself after that.';
+  document.body.appendChild(b); }"""
+
+
+def sign_in(page: Page, base: str) -> None:
+    """The live app: Ravid signs in himself on the recording screen (the script never types a
+    password, and the sign-in cookie ends with the browser, so it can't be kept from before)."""
+    page.goto(f"{base}/")
+    menu = page.locator('[data-testid="stSidebar"]').get_by_role("link", name="New analysis")
+    page.wait_for_timeout(3000)
+    if not menu.count():
+        page.evaluate(YOUR_TURN)
+        print("Sign in on the recording screen (Continue with Google). Waiting up to 30 minutes.",
+              flush=True)
+    menu.wait_for(timeout=1_800_000)
+    page.goto(f"{base}/")
+
+
+def walkthrough(page: Page, rec: Recorder, scenes: list[str], base: str = BASE,
+                live: bool = False, app_page: Page | None = None) -> None:
+    """Sign-in (main), then the app from Home to Ask Foresight in one take: the live app (main,
+    after Ravid signs in; in app_page if he signed in there already) or a local one."""
     hand = Hand(page, rec)
 
     page.goto(SIGN_IN)
     button = page.get_by_role("button", name="Continue with Google")
     button.wait_for(timeout=90_000)
     page.wait_for_timeout(2500)
+    page.evaluate(BLOCK, True)
     rec.start("sign-in")
     caption(page, "01", "Secure access", "Google sign-in. A developer approves every account.")
     page.wait_for_timeout(600)
@@ -761,8 +801,17 @@ def walkthrough(page: Page, rec: Recorder, scenes: list[str]) -> None:
     caption(page)
     page.wait_for_timeout(700)
     scenes.append(str(rec.stop()))
+    page.evaluate(BLOCK, False)
 
-    page.goto(f"{BASE}/")
+    if app_page:  # the window Ravid signed in to: the tour goes on there
+        page.context.close()
+        page, rec.page = app_page, app_page
+        page.bring_to_front()
+        hand = Hand(page, rec)
+    if live:
+        sign_in(page, base)
+    else:
+        page.goto(f"{base}/")
     settle(page, 2500)
     hand.show()
     rec.start("app")
@@ -1317,10 +1366,24 @@ ORDER = ["intro", "challenge", "pipeline", "sign-in", "app", "rag", "phone", "de
          "results", "outro"]
 
 
+def stop_analysis(page: Page) -> None:
+    """Stop an analysis the walkthrough started, if it stopped halfway."""
+    with_stop = page.get_by_role("button", name="Stop analysis")
+    if page.url.endswith("/new") and with_stop.count():
+        with_stop.click()
+        page.wait_for_timeout(4000)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--history", type=Path, help="a runs folder to copy (Trends' history)")
     parser.add_argument("--mock", action="store_true", help="the mock LLM (no API calls)")
+    parser.add_argument("--live", nargs="?", const=SIGN_IN,
+                        help="record the deployed app (main by default) instead of a local one; "
+                             "Ravid signs in on the recording screen when asked")
+    parser.add_argument("--cdp", help="with --live: the address of a Chrome that Ravid started "
+                        "and signed in to (Google blocks sign-in in a browser the script starts), "
+                        "e.g. http://localhost:9222")
     parser.add_argument("--cards-only", action="store_true", help="record just the cards")
     parser.add_argument("--reuse-cards", action="store_true",
                         help="keep the cards recorded last time (in --work)")
@@ -1372,8 +1435,34 @@ def main() -> int:
         return 0
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(
+        app_page = None
+        if args.cdp:
+            args.live = args.live or SIGN_IN
+            browser = p.chromium.connect_over_cdp(args.cdp)
+            host = urllib.parse.urlparse(args.live).netloc
+            app_page = next((pg for c in browser.contexts for pg in c.pages if host in pg.url),
+                            None)
+            if app_page is None:
+                raise SystemExit(f"Open {args.live} in that Chrome and sign in first.")
+            app_page.add_init_script(FX_JS)
+            full_screen(app_page, args.screen_x)
+            page = browser.new_context(no_viewport=True).new_page()  # signed out
+            page.add_init_script(FX_JS)
+            full_screen(page, args.screen_x)
+            rec = Recorder(page, args.work, args.screen, voice)
+            scenes: list[str] = []
+            try:
+                walkthrough(page, rec, scenes, args.live.rstrip("/"), live=True,
+                            app_page=app_page)
+            finally:  # never leave an analysis running, or the screen capture
+                rec.abort()
+                stop_analysis(rec.page)
+                browser.close()  # disconnects; Ravid's Chrome stays open
+            assemble(args.work, args.out, voices)
+            return 0
+        browser = p.chromium.launch(  # Chrome itself for the live app's Google sign-in
             headless=False, ignore_default_args=["--enable-automation"],
+            channel="chrome" if args.live else None,
             args=[f"--window-position={args.screen_x},0", f"--window-size={W},{H}",
                   "--force-device-scale-factor=1", "--hide-scrollbars",
                   "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
@@ -1388,6 +1477,17 @@ def main() -> int:
                 record_card(page, rec, name)
         if args.cards_only:
             browser.close()
+            return 0
+
+        if args.live:
+            scenes: list[str] = []
+            try:
+                walkthrough(page, rec, scenes, args.live.rstrip("/"), live=True)
+            finally:  # never leave an analysis running, or the screen capture
+                rec.abort()
+                stop_analysis(page)
+                browser.close()
+            assemble(args.work, args.out, voices)
             return 0
 
         runs = Path(tempfile.mkdtemp(prefix="foresight-demo-"))
@@ -1414,11 +1514,9 @@ def main() -> int:
             scenes: list[str] = []
             try:
                 walkthrough(page, rec, scenes)
-            finally:  # never leave an analysis running
-                with_stop = page.get_by_role("button", name="Stop analysis")
-                if page.url.endswith("/new") and with_stop.count():
-                    with_stop.click()
-                    page.wait_for_timeout(4000)
+            finally:  # never leave an analysis running, or the screen capture
+                rec.abort()
+                stop_analysis(page)
         finally:
             server.terminate()
             browser.close()

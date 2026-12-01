@@ -51,6 +51,11 @@ def line_page() -> None:
     page.render(settings)
 
 
+def live_data_page() -> None:
+    from app import data_live_page as page
+    page.render(settings)
+
+
 def live_model_page() -> None:
     from app import model_live_page as page
     page.render(settings)
@@ -179,8 +184,8 @@ def developer_only_page() -> None:
 
 # Every page's address, so a saved link or a home-screen shortcut opens the app (signed out:
 # the sign-in screen; a developer page for a user: a note) instead of "Page not found"
-PATHS = ["home", "live-model", "new", "data-quality", "eda", "model", "report", "replay",
-         "trends", "ask", "activity", "users"]
+PATHS = ["home", "live-data", "live-model", "new", "data-quality", "eda", "model", "report",
+         "replay", "trends", "ask", "activity", "users"]
 DEVELOPER_PATHS = ["trends", "users"]
 
 
@@ -221,6 +226,7 @@ FINDINGS = st.Page(report_page, title="Findings", icon=":material/description:",
 MENU = [
     # Phase 10: the live line is the start page
     st.Page(line_page, title="Line", icon=":material/precision_manufacturing:", default=True),
+    st.Page(live_data_page, title="Live data", icon=":material/sensors:", url_path="live-data"),
     st.Page(live_model_page, title="Live model", icon=":material/model_training:",
             url_path="live-model"),
     st.Page(home_page, title="Home", icon=":material/home:", url_path="home"),

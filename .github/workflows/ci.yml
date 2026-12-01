@@ -73,10 +73,12 @@ jobs:
           path: data/raw
           key: secom-uci-179-v1
 
-      - name: Start app (mocked LLM, fast settings)
+      - name: Start app and the live line's worker (mocked LLM, fast settings)
         env:
           FORESIGHT_CONFIG: tests/fast_settings.yaml
+          FORESIGHT_LIVE_SPEED: "60"
         run: |
+          PYTHONPATH=src python -m foresight.live.worker > live-worker.log 2>&1 &
           streamlit run app/streamlit_app.py --server.port 8501 --server.headless true &
           for i in $(seq 1 60); do
             curl -sf http://localhost:8501/_stcore/health && exit 0

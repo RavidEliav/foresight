@@ -36,8 +36,9 @@ class _Upload:
         return self._data
 
 
-def render(settings: Settings, results_page=None) -> None:
-    ui.page_header("New analysis")
+def render(settings: Settings, results_page=None, header: bool = True) -> None:
+    if header:  # Phase 10: it is a tab of Admin, under that page's header
+        ui.page_header("New analysis")
     st.caption("Check the data, find what goes with failing runs, and get a cited report.",
                help="An analysis continues in the background: you can refresh or leave this "
                     "page.")
@@ -330,7 +331,7 @@ def _render_progress(progress: RunProgress, run_dir: Path, results_page=None,
 
     if status == "success":
         if results_page is not None:
-            st.page_link(results_page, label="See the results, starting with Data quality",
+            st.page_link(results_page, label="See the results in Findings",
                          icon=":material/verified:")
     elif status not in ACTIVE and ui.developer():
         with st.expander("Technical details"):

@@ -88,10 +88,14 @@ class Worker:
             log.info("live session %s had no saved state: stopped", session["session_id"])
         self.new_session()
 
-    def new_session(self, speed: float = 1.0, source: str | None = None) -> None:
+    def new_session(self, speed: float | None = None, source: str | None = None) -> None:
+        """A new session with new models. Its speed: the one given, else FORESIGHT_LIVE_SPEED
+        (CI and demos run the line faster), else real time."""
+        if speed is None:
+            speed = float(os.getenv("FORESIGHT_LIVE_SPEED", "1"))
         if source in self.sources:
             self.source = self.sources[source]
-        sid =store.create_session(self.url, self.env, self.source.name, speed=speed)
+        sid = store.create_session(self.url, self.env, self.source.name, speed=speed)
         self.session = store.current_session(self.url, self.env)
         self.line = Line(self.source, LineConfig(seed=self.settings.seed + sid))
         self.learner = Learner(self.learn)

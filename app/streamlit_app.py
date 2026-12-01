@@ -54,7 +54,7 @@ def line_page() -> None:
 def admin_page() -> None:
     from app import admin_page as page
 
-    page.render(settings, auth.viewer())
+    page.render(settings, auth.viewer(), analyses=run_pipeline_page)
 
 
 def live_data_page() -> None:
@@ -67,17 +67,10 @@ def live_model_page() -> None:
     page.render(settings)
 
 
-def home_page() -> None:
-    from app import home_page as page
-
-    page.render(settings, VIEWER, SELECTED, {"new": NEW_ANALYSIS, "ask": ASK,
-                                             "findings": FINDINGS})
-
-
 def run_pipeline_page() -> None:
     from app import run_page
 
-    run_page.render(settings, DATA_QUALITY)
+    run_page.render(settings, FINDINGS, header=False)
 
 
 def _run_selector() -> Path | None:
@@ -118,24 +111,6 @@ def _latest(required: str) -> Path | None:
     return run_dir if run_dir is not None and store.exists(run_dir, required) else None
 
 
-def data_quality_page() -> None:
-    from app import data_quality
-
-    data_quality.render(_latest("validation_summary.json"))
-
-
-def eda_page() -> None:
-    from app import eda_page as page
-
-    page.render(_latest("eda_summary.json"))
-
-
-def model_page() -> None:
-    from app import model_page as page
-
-    page.render(_latest("model_metrics.json"))
-
-
 def report_page() -> None:
     from app import report_page as page
 
@@ -148,26 +123,8 @@ def ask_page() -> None:
     page.render(_latest("engineering_report.md"), settings)
 
 
-def replay_page() -> None:
-    from app import replay_page as page
-
-    page.render(SELECTED)  # the page explains a run made before the risk ranking
-
-
-def trends_page() -> None:
-    from app import trends_page as page
-
-    page.render(settings)
-
-
 def activity_page() -> None:
     from app import activity_page as page
-
-    page.render(settings, auth.viewer())
-
-
-def access_page() -> None:
-    from app import access_page as page
 
     page.render(settings, auth.viewer())
 
@@ -182,6 +139,13 @@ def gate_page() -> None:
     auth.gate_page(settings, SESSION, PRIVACY, TERMS)
 
 
+def moved_page() -> None:
+    """Phase 10: the batch pages became parts of the live pages."""
+    ui.page_header("This page has moved")
+    st.info("Foresight now follows a live line. The line, its data, its model, the agents' "
+            "findings and Ask Foresight are in the menu.", icon=":material/move_up:")
+
+
 def developer_only_page() -> None:
     ui.page_header("For developers")
     st.info("This page is part of the developer view. Choose a page in the menu.",
@@ -189,10 +153,13 @@ def developer_only_page() -> None:
 
 
 # Every page's address, so a saved link or a home-screen shortcut opens the app (signed out:
-# the sign-in screen; a developer page for a user: a note) instead of "Page not found"
-PATHS = ["home", "live-data", "live-model", "new", "data-quality", "eda", "model", "report",
-         "replay", "trends", "ask", "activity", "users", "admin"]
-DEVELOPER_PATHS = ["trends", "users", "admin"]
+# the sign-in screen; a developer page for a user: a note) instead of "Page not found".
+# Phase 10: five pages and Admin; the batch pages' old addresses say where they went.
+PATHS = ["data", "model", "report", "ask", "activity", "admin"]
+OLD_PATHS = ["home", "new", "data-quality", "eda", "replay", "trends", "users", "live-data",
+             "live-model"]
+DEVELOPER_PATHS = ["admin"]
+RUN_PAGES = {"report", "ask"}  # the pages that show one analysis (the agents' latest review)
 
 
 def _placeholders(page, paths: list[str]) -> list:
@@ -212,59 +179,43 @@ SESSION = auth.session(settings)
 if SESSION.status != "ok":  # sign in, ask for access or wait for approval
     SIGN_IN = st.Page(gate_page, title="Sign in", icon=":material/login:", default=True)
     legal_page.back_to(SIGN_IN, "Back to sign-in")  # Privacy and Terms have no menu here
-    navigation = st.navigation([SIGN_IN, *PUBLIC, *_placeholders(gate_page, PATHS)],
+    navigation = st.navigation([SIGN_IN, *PUBLIC, *_placeholders(gate_page, PATHS + OLD_PATHS)],
                                position="hidden")
     ui.brand()
     navigation.run()
     st.stop()
 
 VIEWER = SESSION.viewer
-DATA_QUALITY = st.Page(data_quality_page, title="Data quality", icon=":material/verified:",
-                       url_path="data-quality")
 ASK = st.Page(ask_page, title="Ask Foresight", icon=":material/forum:", url_path="ask")
 ACTIVITY = st.Page(activity_page, title="My activity", icon=":material/history:",
                    url_path="activity")
-# Phase 8.10: the app opens on Home; New analysis has its own address
-NEW_ANALYSIS = st.Page(run_pipeline_page, title="New analysis", icon=":material/play_arrow:",
-                       url_path="new")
 FINDINGS = st.Page(report_page, title="Findings", icon=":material/description:",
                    url_path="report")
 MENU = [
-    # Phase 10: the live line is the start page
     st.Page(line_page, title="Line", icon=":material/precision_manufacturing:", default=True),
-    st.Page(live_data_page, title="Live data", icon=":material/sensors:", url_path="live-data"),
-    st.Page(live_model_page, title="Live model", icon=":material/model_training:",
-            url_path="live-model"),
-    st.Page(home_page, title="Home", icon=":material/home:", url_path="home"),
-    NEW_ANALYSIS,
-    DATA_QUALITY,
-    st.Page(eda_page, title="Data insights", icon=":material/bar_chart:", url_path="eda"),
-    st.Page(model_page, title="Model", icon=":material/model_training:", url_path="model"),
+    st.Page(live_data_page, title="Data", icon=":material/sensors:", url_path="data"),
+    st.Page(live_model_page, title="Model", icon=":material/model_training:", url_path="model"),
     FINDINGS,
-    st.Page(replay_page, title="Line replay", icon=":material/slow_motion_video:",
-            url_path="replay"),
-    *([st.Page(trends_page, title="Trends", icon=":material/trending_up:", url_path="trends")]
-      if VIEWER.developer else []),
     ASK,
-    ACTIVITY,
-    *([st.Page(access_page, title="Users & access", icon=":material/group:", url_path="users")]
-      if VIEWER.developer else []),
     *([st.Page(admin_page, title="Admin", icon=":material/tune:", url_path="admin")]
       if VIEWER.developer else []),
 ]
 # Streamlit draws its own page menu above everything else in the sidebar; it is hidden so that
-# the brand comes first and the menu is drawn with page links (ui.sidebar_nav).
+# the brand comes first and the menu is drawn with page links (ui.sidebar_nav). My activity
+# opens from the "Hi, name" menu.
 legal_page.back_to(MENU[0], "Back to Foresight")
 navigation = st.navigation(
-    [*MENU, *PUBLIC, *([] if VIEWER.developer else
-                       _placeholders(developer_only_page, DEVELOPER_PATHS))], position="hidden")
+    [*MENU, ACTIVITY, *PUBLIC, *_placeholders(moved_page, OLD_PATHS),
+     *([] if VIEWER.developer else _placeholders(developer_only_page, DEVELOPER_PATHS))],
+    position="hidden")
 st.set_page_config(page_title=f"{navigation.title} · Foresight")  # the browser tab (8.10)
 ui.brand()
 if VIEWER.developer:
     ui.environment_badge(settings)
 ui.sidebar_nav(MENU, navigation)
-SELECTED = _run_selector()
-ui.recent_questions(SELECTED, settings, ASK, VIEWER.email)
+SELECTED = _run_selector() if navigation.url_path in RUN_PAGES else None
+if navigation.url_path in RUN_PAGES:
+    ui.recent_questions(SELECTED, settings, ASK, VIEWER.email)
 auth.top_bar(VIEWER, ACTIVITY, PRIVACY, TERMS)
 with st.sidebar:
     auth.idle_watch(settings)

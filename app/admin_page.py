@@ -13,12 +13,16 @@ from foresight.settings import Settings
 SPEEDS = [1, 5, 20, 60]
 
 
-def render(settings: Settings, viewer) -> None:
+def render(settings: Settings, viewer, analyses=None) -> None:
     live_view.style()
     ui.page_header("Admin")
-    line, users, activity = st.tabs(["Line controls", "Users & access", "Activity"])
+    line, run, users, activity = st.tabs(["Line controls", "Run an analysis", "Users & access",
+                                          "Activity"])
     with line:
         controls(settings)
+    with run:  # the CrewAI analysis on demand: SECOM, an uploaded CSV or a scenario
+        if analyses is not None:
+            analyses()
     with users:
         from app import access_page
 

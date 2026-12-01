@@ -51,6 +51,12 @@ def line_page() -> None:
     page.render(settings)
 
 
+def admin_page() -> None:
+    from app import admin_page as page
+
+    page.render(settings, auth.viewer())
+
+
 def live_data_page() -> None:
     from app import data_live_page as page
     page.render(settings)
@@ -185,8 +191,8 @@ def developer_only_page() -> None:
 # Every page's address, so a saved link or a home-screen shortcut opens the app (signed out:
 # the sign-in screen; a developer page for a user: a note) instead of "Page not found"
 PATHS = ["home", "live-data", "live-model", "new", "data-quality", "eda", "model", "report",
-         "replay", "trends", "ask", "activity", "users"]
-DEVELOPER_PATHS = ["trends", "users"]
+         "replay", "trends", "ask", "activity", "users", "admin"]
+DEVELOPER_PATHS = ["trends", "users", "admin"]
 
 
 def _placeholders(page, paths: list[str]) -> list:
@@ -242,6 +248,8 @@ MENU = [
     ASK,
     ACTIVITY,
     *([st.Page(access_page, title="Users & access", icon=":material/group:", url_path="users")]
+      if VIEWER.developer else []),
+    *([st.Page(admin_page, title="Admin", icon=":material/tune:", url_path="admin")]
       if VIEWER.developer else []),
 ]
 # Streamlit draws its own page menu above everything else in the sidebar; it is hidden so that

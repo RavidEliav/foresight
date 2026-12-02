@@ -34,10 +34,11 @@ def _end(tracker: ProgressTracker, status: str, reason: str, exit_code: int,
     with _END_LOCK:
         if tracker.progress.status not in ACTIVE:  # the run finished in the meantime
             return
-        tracker.finish(status, reason)
+        # the report first: whoever sees the run's new status may read it at once
         (tracker.run_dir / "failure_report.md").write_text(
             f"# Run {tracker.progress.run_id} stopped\n\n**Reason:** {reason}\n",
             encoding="utf-8")
+        tracker.finish(status, reason)
         if settings is not None:  # the database must not keep the run alive
             writer = threading.Thread(target=record_run, args=(tracker.run_dir, settings),
                                       daemon=True)

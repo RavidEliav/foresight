@@ -54,7 +54,7 @@ def line_page() -> None:
 def admin_page() -> None:
     from app import admin_page as page
 
-    page.render(settings, auth.viewer(), analyses=run_pipeline_page)
+    page.render(settings, auth.viewer())
 
 
 def live_data_page() -> None:
@@ -67,22 +67,32 @@ def live_model_page() -> None:
     page.render(settings)
 
 
-def run_pipeline_page() -> None:
+def analysis_page() -> None:
+    """Phase 10: the agents' analysis on demand (SECOM, an uploaded CSV or a scenario), for
+    developers at /new only: in no menu, since the line's reviews run by themselves."""
     from app import run_page
 
-    run_page.render(settings, FINDINGS, header=False)
+    run_page.render(settings, FINDINGS)
 
 
 def _run_selector() -> Path | None:
-    """Sidebar choice of the run shown on the result pages (newest successful run first)."""
+    """Sidebar choice of the analysis shown on Findings and Ask: the line's reviews, newest
+    first (the newest is shown until another is picked), then the analyses from before the
+    live line, marked "Earlier"."""
     from app import store
     from app.run_page import NEW_RUN_KEY
-    from app.runs import describe_run, run_details
+    from app.runs import describe_run, is_line_review, run_details
 
     runs = store.viewable_runs(settings, None if VIEWER.developer else VIEWER.email)
     if not runs:
         return None
-    options = [str(p) for p in runs]
+    line = [p for p in runs if is_line_review(p)]
+    options = [str(p) for p in [*line, *(p for p in runs if p not in line)]]
+    reviews = {str(p) for p in line}
+
+    def name(path: str) -> str:
+        shown = describe_run(Path(path))
+        return shown if path in reviews or not reviews else f"Earlier · {shown}"
     if new := st.session_state.pop(NEW_RUN_KEY, None):  # a run just finished: show it
         st.session_state[VIEW_KEY] = str(store.run_folder(settings, new))
         st.session_state[PINNED_KEY] = False
@@ -90,8 +100,10 @@ def _run_selector() -> Path | None:
         st.session_state[VIEW_KEY] = options[0]  # follow the newest run until one is picked
     choice = st.sidebar.selectbox("Analysis shown", options, key=VIEW_KEY,
                                   filter_mode=ui.search(),  # a phone: a tap opens the list
-                                  format_func=lambda p: describe_run(Path(p)),
-                                  help="The analysis whose results the pages show. Times "
+                                  format_func=name,
+                                  help="The agents' review whose results Findings and Ask "
+                                       "show; the newest is shown until you pick another. "
+                                       "Earlier: analyses from before the live line. Times "
                                        "are in your local time zone.",
                                   on_change=lambda: st.session_state.update({PINNED_KEY: True}))
     st.sidebar.caption(run_details(Path(choice)))
@@ -155,10 +167,10 @@ def developer_only_page() -> None:
 # Every page's address, so a saved link or a home-screen shortcut opens the app (signed out:
 # the sign-in screen; a developer page for a user: a note) instead of "Page not found".
 # Phase 10: five pages and Admin; the batch pages' old addresses say where they went.
-PATHS = ["data", "model", "report", "ask", "activity", "admin"]
-OLD_PATHS = ["home", "new", "data-quality", "eda", "replay", "trends", "users", "live-data",
+PATHS = ["data", "model", "report", "ask", "activity", "admin", "new"]
+OLD_PATHS = ["home", "data-quality", "eda", "replay", "trends", "users", "live-data",
              "live-model"]
-DEVELOPER_PATHS = ["admin"]
+DEVELOPER_PATHS = ["admin", "new"]
 RUN_PAGES = {"report", "ask"}  # the pages that show one analysis (the agents' latest review)
 
 
@@ -193,6 +205,8 @@ FINDINGS = st.Page(report_page, title="Findings", icon=":material/description:",
                    url_path="report")
 ADMIN = (st.Page(admin_page, title="Admin", icon=":material/tune:", url_path="admin")
          if VIEWER.developer else None)
+ANALYSIS = (st.Page(analysis_page, title="New analysis", icon=":material/science:",
+                    url_path="new") if VIEWER.developer else None)
 MENU = [
     st.Page(line_page, title="Line", icon=":material/precision_manufacturing:", default=True),
     st.Page(live_data_page, title="Data", icon=":material/sensors:", url_path="data"),
@@ -206,7 +220,8 @@ MENU = [
 # opens from the "Hi, name" menu.
 legal_page.back_to(MENU[0], "Back to Foresight")
 navigation = st.navigation(
-    [*MENU, ACTIVITY, *PUBLIC, *_placeholders(moved_page, OLD_PATHS),
+    [*MENU, ACTIVITY, *PUBLIC, *([ANALYSIS] if ANALYSIS else []),
+     *_placeholders(moved_page, OLD_PATHS),
      *([] if VIEWER.developer else _placeholders(developer_only_page, DEVELOPER_PATHS))],
     position="hidden")
 st.set_page_config(page_title=f"{navigation.title} · Foresight")  # the browser tab (8.10)

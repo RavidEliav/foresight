@@ -37,7 +37,7 @@ class _Upload:
 
 
 def render(settings: Settings, results_page=None, header: bool = True) -> None:
-    if header:  # Phase 10: it is a tab of Admin, under that page's header
+    if header:
         ui.page_header("New analysis")
     st.caption("Check the data, find what goes with failing runs, and get a cited report.",
                help="An analysis continues in the background: you can refresh or leave this "

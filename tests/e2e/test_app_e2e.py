@@ -240,9 +240,11 @@ def test_e7_ask_foresight_cites_sources_and_refuses_off_topic(app_page: Page, e2
 
 
 def _new_analysis(page: Page) -> None:
-    """Phase 10: the analysis on demand is a tab of Admin (the line runs on its own)."""
-    _goto(page, "Admin")
-    page.get_by_role("tab", name="Run an analysis").click()
+    """Phase 10: the analysis on demand is a developer's page at /new, in no menu (the line's
+    reviews run by themselves)."""
+    page.goto(page.url.split("?")[0].rstrip("/") + "/new")  # the app opens on its root
+    expect(page.get_by_role("heading", name="New analysis", level=1)).to_be_visible(
+        timeout=60_000)
     expect(page.get_by_role("button", name="Run analysis")).to_be_visible(timeout=30_000)
 
 

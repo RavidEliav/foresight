@@ -408,8 +408,9 @@ def recent_questions(run_dir: Path | None, settings: Settings, ask_page, user: s
                 st.switch_page(ask_page)
 
 
-def page_header(title: str) -> None:
-    st.title(title)
+def page_header(title: str, help: str | None = None) -> None:
+    """The page's title; ``help``: how to read the page, behind an (i) next to it."""
+    st.title(title, help=help)
     st.html('<div class="fs-trace"></div>')
 
 

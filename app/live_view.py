@@ -61,6 +61,12 @@ def stats(url: str, session_id: int) -> dict:
     return store.stats(url, session_id)
 
 
+@st.cache_data(ttl=15, show_spinner=False)
+def finished_all(url: str, session_id: int) -> list[dict]:
+    """Every finished run of the session, newest first (the Model page's trend)."""
+    return store.finished_runs(url, session_id, 100_000)
+
+
 @st.cache_data(ttl=5, show_spinner=False)
 def measurements(url: str, session_id: int, step: int, limit: int = 200) -> list[dict]:
     return store.measurements(url, session_id, step, limit)
@@ -84,7 +90,7 @@ def running(session: dict) -> bool:
 
 
 def status_line(session: dict) -> str:
-    """One line: the state, the source, the speed and the line time."""
+    """One line: the state, the source, the speed and when the session started."""
     if session["status"] == "running" and not running(session):
         state, color = "Worker not responding", "#F87171"
     else:
@@ -92,16 +98,16 @@ def status_line(session: dict) -> str:
                         "finished": ("Finished", "#94A3B8"),
                         "stopped": ("Stopped", "#94A3B8")}.get(session["status"],
                                                                (session["status"], "#94A3B8"))
-    minutes = float(session.get("line_minutes") or 0)
-    hours, mins = divmod(int(minutes), 60)
     source = SOURCE_NAMES.get(session["source"], session["source"])
     synthetic = ' <span class="fs-live-syn">SYNTHETIC</span>' if session["source"] != "secom" \
         else ""
     from app import ui
 
     details = "" if ui.phone() else (  # a phone: the state and the source only
-        f'<span>speed ×{float(session["speed"]):g}</span>'
-        f'<span>line time {hours} h {mins:02d} min</span>'
+        f'<span title="The simulated line runs this many times faster than real time">'
+        f'speed ×{float(session["speed"]):g}</span>'
+        f'<span>session {session["session_id"]}, started '
+        f'{local(session.get("started_at"), "%d %b %H:%M")}</span>'
         f'<span>{N_STEPS} simulated steps</span>')
     return (f'<div class="fs-live-status"><span class="dot" style="background:{color}"></span>'
             f'<b>{state}</b><span>{source}{synthetic}</span>{details}</div>')
@@ -152,12 +158,20 @@ def pct(value, digits: int = 0) -> str:
     return "–" if value is None else f"{100 * value:.{digits}f}%"
 
 
-def clock(minutes) -> str:
-    """Line time (minutes since the session started) as hours:minutes, e.g. 26:05."""
-    if minutes is None:
-        return ""
-    hours, mins = divmod(int(float(minutes)), 60)
-    return f"{hours}:{mins:02d}"
+def local(value, fmt: str = "%H:%M:%S") -> str:
+    """A stored UTC time in the viewer's time zone (the browser's)."""
+    from app.runs import local_zone
+    from foresight.live.facts import when
+
+    return when(value, local_zone(), fmt)
+
+
+def hour(value: str) -> str:
+    """A statistics hour ("2026-12-02T18", UTC) as the viewer's "20:00–21:00"."""
+    from app.runs import local_zone
+    from foresight.live.facts import hour_label
+
+    return hour_label(value, local_zone())
 
 
 def legend(items: list[tuple[str, str, str]]) -> None:

@@ -29,10 +29,21 @@ TABS = ["Engineering report", "Full investigation", "Risk ranking", "Similar pas
         "Anomalies", "Safety checks"]
 MAIN_TABS = ["Key findings", "Hypotheses", "Anomalies and run map", "Simulated wafer"]
 SCENARIO_TAB = "Synthetic scenario"
+HELP = ("**How to read this page.** After a model review, the CrewAI agents analyse the "
+        "line's latest finished runs (a line review; pick one in the sidebar, the newest is "
+        "shown) and write a cited engineering report.\n\n"
+        "- It's a **second opinion**: the agents check the data (the Data Contract), train "
+        "their own models from scratch on those runs, look for anomalies and explain what "
+        "they found. The line's live model (Model page) isn't changed by it.\n"
+        "- **Hypotheses**: possible causes, each with its evidence and how sure the agents "
+        "are. Correlations, not proven causes: the sensor names are anonymized.\n"
+        "- **Anomalies and run map**: runs unlike the rest, and every run placed by its two "
+        "main patterns of sensor values (similar runs sit close together).\n"
+        "- **Earlier** (in the sidebar list): analyses from before the live line.")
 
 
 def render(run_dir: Path | None) -> None:
-    ui.page_header("Findings")
+    ui.page_header("Findings", help=HELP)
     summary = read_json(run_dir, "anomaly_summary.json") if run_dir else None
     if not summary:
         no_run("investigation")

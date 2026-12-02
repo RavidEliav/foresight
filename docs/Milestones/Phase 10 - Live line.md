@@ -58,6 +58,24 @@ Ravid tried PR #93 locally and found the pages unclear for an untrained user. Ch
 - **Admin:** what makes a session, fuller numbers per session, and any session's line statistics.
 - **Supabase:** migration `20261203000000_live_line_times.sql` adds each run's line time (started, last step, finished).
 
+## After Ravid's second look (Dec 2, evening)
+Ravid asked to see the plan before any change; he approved all ten items. Changed:
+- **Times:** every time on the pages is the viewer's clock time (the browser's time zone). "Line time" is gone from the pages; the line statistics count per clock hour (stored in UTC, shown in local time). The Line page still places a run inside its step by line time, out of sight.
+- **Ask Foresight:** the answer shows as soon as it is ready (it used to show only after a full redraw, so the spinner seemed to vanish). The question bar keeps one key across scopes (a second bar showed for a moment, which also failed E2E test E7).
+- **Data:**
+  - the page keeps one snapshot of the line while you look; Refresh or another step reads it again (picking a sensor used to re-read the moving line, so the fleet chart changed)
+  - the sensor shown is marked in the fleet chart (added if it isn't in the top 8), and clicking a bar picks that sensor
+  - new "Raw data": one run step by step (when each step was measured, its sensors, the risk scored after it, any alarm, and when the final test's result was written, always later), and the latest runs' readings as stored, with the result empty until the final test
+- **Model:**
+  - the trend is on the latest 500 finished runs (about 30 failures), with the counts on hover
+  - the challenger chart shows random guessing and says why scores jump
+  - SYNTHETIC sessions shade the tool shifts built into the data and mark the hidden fault's sensors among the top sensors
+  - "How it changed" (each review's model, window and result per step, and each step's alarm threshold over the reviews) and "Fixed settings"
+- **Restart keeps the learning:** a reset can keep the model, its thresholds and every run it learned from (the default), or start from scratch. A kept model is first reviewed after 200 runs it scored live. A SYNTHETIC session always gets runs no earlier session had. Admin warns that a kept model on a second SECOM pass looks better than it is.
+- **Admin:** "Run an analysis" became "Agents' review": the agents' analysis of the latest runs now, instead of waiting up to 30 minutes. The analysis on demand stays for developers at `/new`, in no menu (its tests and the E2E upload tests use it).
+- **Findings and Ask:** the review list puts the line's reviews first, newest shown; older analyses are marked "Earlier".
+- **Every page** has "How to read this page" behind the (i) next to its title.
+
 ## Results
 On real SECOM, replayed offline (five versions of the learner):
 - 12 to 16 of 96 failures caught at 8 to 13% alarms, about 1.5× random.
@@ -73,9 +91,10 @@ On synthetic runs, the learning is clear: a live PR-AUC of about 0.35 to 0.39 by
 - **Memory on the development PC:** the worker at 30×, the app, a replay and the test suite together ran out of memory. Run them one at a time.
 - **A running Streamlit server keeps imported modules:** restart it after changing a page's helper modules.
 - **A band that suits one sensor misleads on another:** a median-based band flagged two-level sensors as outliers half the time. The fleet view made it visible at once.
+- **A page that re-reads a moving source on every click looks broken:** picking a sensor changed the chart next to it. Keep one snapshot while the viewer looks, and say how old it is.
+- **Short windows of a rare event are noise:** 200 runs hold about 13 failures, so recall moved 8 points per failure. A longer window and the counts on hover show the trend.
 - **Counts that look alike must count the same thing:** three "alarm" numbers (runs in a window, final-test failures, alarm events over the session) read as contradictions. Each page now counts runs, over the session, and says so.
 
 ## Next
-- the synthetic ground truth on the Model page
 - the deployed tests for the live pages
 - deploy to `dev` and validate (Ravid), then the decision on Dec 5

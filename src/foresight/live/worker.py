@@ -65,6 +65,7 @@ class Worker:
         self.saved_at = 0.0
         self.index_of: dict[str, int] = {}  # run key -> its index in the source
         self.analysed_at = 0.0              # wall time of the last agents' analysis
+        self.next_synthetic = 0             # the first SYNTHETIC run no session has used yet
 
     # --- sessions ------------------------------------------------------------------------
 
@@ -77,9 +78,12 @@ class Worker:
                 session["source"] in self.sources:
             self.source = self.sources[session["source"]]
             self.session, self.learner = session, saved["learner"]
-            self.line = Line(self.source, LineConfig(seed=saved["seed"]), state=saved["line"])
+            self.line = Line(self.source, LineConfig(seed=saved["seed"],
+                                                     first_index=saved.get("first_index", 0)),
+                             state=saved["line"])
             self.runs = saved["runs"]
             self.index_of = saved.get("index_of", {})
+            self.next_synthetic = saved.get("next_synthetic", 0)
             log.info("live session %s resumed at line minute %.0f", session["session_id"],
                      self.line.clock)
             return
@@ -88,20 +92,34 @@ class Worker:
             log.info("live session %s had no saved state: stopped", session["session_id"])
         self.new_session()
 
-    def new_session(self, speed: float | None = None, source: str | None = None) -> None:
-        """A new session with new models. Its speed: the one given, else FORESIGHT_LIVE_SPEED
-        (CI and demos run the line faster), else real time."""
+    def new_session(self, speed: float | None = None, source: str | None = None,
+                    keep: bool = False) -> None:
+        """A new session. ``keep``: its model carries on from the current session's (the
+        model, its alarm thresholds and every run it learned from); else new models from
+        scratch. Its speed: the one given, else FORESIGHT_LIVE_SPEED (CI and demos run the line
+        faster), else real time. A SYNTHETIC session always gets runs no earlier session had."""
         if speed is None:
             speed = float(os.getenv("FORESIGHT_LIVE_SPEED", "1"))
+        previous = self.learner
+        earlier = (self.session or {}).get("session_id")
+        if self.line is not None and self.source.name == "synthetic":
+            self.next_synthetic = max(self.next_synthetic, self.line.next_index)
         if source in self.sources:
             self.source = self.sources[source]
+        first = self.next_synthetic if self.source.name == "synthetic" else 0
         sid = store.create_session(self.url, self.env, self.source.name, speed=speed)
         self.session = store.current_session(self.url, self.env)
-        self.line = Line(self.source, LineConfig(seed=self.settings.seed + sid))
+        self.line = Line(self.source, LineConfig(seed=self.settings.seed + sid,
+                                                 first_index=first))
         self.learner = Learner(self.learn)
+        if keep and previous is not None:
+            self.learner.carry_from(previous, earlier)
         self.runs, self.index_of = {}, {}
+        store.write_tick(self.url, sid, 0.0, [], [], [], self.summary())
         self.save()
-        log.info("live session %s started (%s)", sid, self.source.name)
+        log.info("live session %s started (%s, %s)", sid, self.source.name,
+                 f"model carried on from session {earlier}" if self.learner.carried
+                 else "new models")
 
     # --- the loop --------------------------------------------------------------------------
 
@@ -141,8 +159,11 @@ class Worker:
             store.set_status(self.url, sid, self.session["status"], speed=self.session["speed"])
         elif action == "reset":
             store.set_status(self.url, sid, "stopped")
-            self.new_session(speed=float(self.session["speed"]), source=request.get("source"))
+            self.new_session(speed=float(self.session["speed"]), source=request.get("source"),
+                             keep=bool(request.get("keep")))
             return
+        elif action == "agents" and self.learner.reviews:  # the agents' review now (Admin)
+            self.analyse(self.learner.reviews[-1], force=True)
         store.write_tick(self.url, sid, self.line.clock, [], [],
                          [{"kind": "control", "detail": request}], None)
 
@@ -217,15 +238,17 @@ class Worker:
                 # models (never mixed with the real session's)
                 self.new_session(speed=float(self.session["speed"]), source="synthetic")
 
-    def analyse(self, review: dict) -> None:
+    def analyse(self, review: dict, force: bool = False) -> None:
         """Hand the latest finished runs to the agents: the full CrewAI analysis (Data Contract,
         four crews, the cited engineering report, the chat index) runs in the background on
-        them, like an uploaded CSV. Its run id is kept with the review."""
+        them, like an uploaded CSV. Its run id is kept with the review. ``force`` (Admin):
+        now, even if the last one was less than ANALYSIS_EVERY_S ago."""
         from foresight import jobs
 
         sid, number = self.session["session_id"], review["review"]
         finished = len(self.learner.outcomes)
-        if finished < ANALYSIS_MIN_RUNS or time.time() - self.analysed_at < ANALYSIS_EVERY_S:
+        recent = time.time() - self.analysed_at < ANALYSIS_EVERY_S and not force
+        if finished < ANALYSIS_MIN_RUNS or recent:
             store.set_report(self.url, sid, number, None, "skipped")
             return
         keys = [k for k, _ in self.learner.outcomes[-ANALYSIS_WINDOW:]]
@@ -276,6 +299,11 @@ class Worker:
             "source_runs": len(self.source),
             "metrics": learner.metrics(),
             "thresholds": {} if learner.champion is None else learner.champion.thresholds,
+            "carried": learner.carried,
+            "first_index": self.line.config.first_index,
+            **({"truth": {**self.source.ground_truth, "shifts": self.source.shifts_between(
+                self.line.config.first_index, self.line.next_index)}}
+               if hasattr(self.source, "shifts_between") else {}),
         }
 
     # --- saving ------------------------------------------------------------------------------
@@ -288,7 +316,8 @@ class Worker:
         temp = self.path.with_suffix(".tmp")
         joblib.dump({"session_id": self.session["session_id"], "seed": self.line.config.seed,
                      "line": self.line.state(), "learner": self.learner, "runs": self.runs,
-                     "index_of": self.index_of},
+                     "index_of": self.index_of, "first_index": self.line.config.first_index,
+                     "next_synthetic": self.next_synthetic},
                     temp, compress=3)
         os.replace(temp, self.path)
         self.saved_at = time.monotonic()

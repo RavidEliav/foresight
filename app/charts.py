@@ -33,7 +33,9 @@ PHONE_HEIGHT = 210  # the tallest chart on a phone, so a page fits its screen
 THREE_D = {"scatter3d", "mesh3d", "surface"}
 
 
-def show(fig: go.Figure, key: str, height: int = 380) -> None:
+def show(fig: go.Figure, key: str, height: int = 380, select: bool = False):
+    """A chart in the app's look. ``select``: a click picks a point; returns the selection
+    (a phone's still chart has none)."""
     from app import ui
 
     config = {"displaylogo": False, "scrollZoom": True,
@@ -46,7 +48,11 @@ def show(fig: go.Figure, key: str, height: int = 380) -> None:
         if not any(trace.type in THREE_D for trace in fig.data):
             config["staticPlot"] = True
     fig.update_layout(template="foresight", height=height)
+    if select and not config.get("staticPlot"):
+        return st.plotly_chart(fig, key=key, config=config, on_select="rerun",
+                               selection_mode="points")
     st.plotly_chart(fig, key=key, config=config)
+    return None
 
 
 def read_csv(run_dir: Path, name: str,

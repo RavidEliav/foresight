@@ -107,3 +107,39 @@ def test_a_restarted_worker_carries_on_from_its_saved_state(worker, monkeypatch)
     a = [(e.kind, e.key) for e in again.line.advance(30)]
     b = [(e.kind, e.key) for e in w.line.advance(30)]
     assert a == b
+
+
+def test_a_reset_can_keep_the_model_and_what_it_learned(worker):
+    """Ravid (Dec 2): restarting the line shouldn't lose the learning. The new session starts
+    with the same model and its training runs; its own metrics start empty, and the kept model
+    is first reviewed after a full test window of runs it scored live."""
+    w, fake = worker
+    for _ in range(40):
+        w.tick(15)
+    before, version = len(w.learner.outcomes), w.learner.champion.number
+    assert version >= 1
+    sid = w.session["session_id"]
+    fake.controls[sid] = {"action": "reset", "keep": True}
+    w.controls()
+    assert w.session["session_id"] == sid + 1
+    kept = w.learner
+    assert kept.champion.number == version and kept.outcomes == [] and not kept.reviews
+    assert kept.carried == {"session": sid, "version": version, "runs": before,
+                            "fails": kept.carried["fails"]}
+    assert fake.sessions[sid + 1]["summary"]["carried"]["version"] == version
+    for _ in range(6):  # some runs through: scored by the kept model from the first step
+        w.tick(15)
+    assert kept.outcomes and all(len(kept.risk[k]) == 6 for k, _ in kept.outcomes)
+    assert not kept.reviews  # fewer than 200 of its own runs: no review yet
+    assert kept.metrics()["runs"] == len(kept.outcomes)
+
+
+def test_the_agents_review_can_be_asked_for_now(worker, monkeypatch):
+    w, fake = worker
+    for _ in range(40):
+        w.tick(15)
+    asked = []
+    monkeypatch.setattr(w, "analyse", lambda review, force=False: asked.append(force))
+    fake.controls[w.session["session_id"]] = {"action": "agents"}
+    w.controls()
+    assert asked == [True]

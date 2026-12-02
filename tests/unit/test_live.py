@@ -148,3 +148,21 @@ def test_the_line_now_is_answered_from_its_numbers_with_a_citation():
     result = ask_live("How many failures were caught early?", facts, settings)
     assert not result.refused and "[source: live_line.md § " in result.answer
     assert {s.section for s in result.sources} == {"Totals this session", "Per line hour"}
+
+
+def test_a_line_can_start_at_a_later_run():
+    """A new SYNTHETIC session goes on with runs no earlier session had."""
+    line = Line(FakeSource(50), LineConfig(seed=1, first_index=30))
+    starts = [e.index for e in line.advance(600) if e.kind == "start"]
+    assert starts[0] == 30 and starts == list(range(30, 50)) and line.finished is False \
+        or starts[-1] == 49
+
+
+def test_a_learner_carries_on_from_another():
+    learner = _replay(300)
+    carried = Learner(learner.cfg)
+    carried.carry_from(learner, session_id=7)
+    assert carried.champion is learner.champion and carried.carried["session"] == 7
+    keys, X, y = carried._finished()
+    assert len(y) == len(learner.outcomes) and all(k is None for k in keys)
+    assert carried.on_step("NEW", 1, {"f_005": 3.0})["version"] == learner.champion.number

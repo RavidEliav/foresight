@@ -394,11 +394,12 @@ LIVE_LINE = "live_line"  # Phase 10: chat log name of questions about the live l
 
 def ask_live(question: str, settings: Settings, user: str = "") -> dict:
     """Answer and log a question about the live line now, from its current numbers."""
+    from app.runs import local_zone
     from foresight.live import store as live
     from foresight.live.facts import line_facts
     from foresight.rag.chat import REFUSAL_LIVE, ChatAnswer, ask_live, log_answer
 
-    facts = line_facts(live.address(settings), settings.environment)
+    facts = line_facts(live.address(settings), settings.environment, local_zone())
     if facts is None:
         result = ChatAnswer(question=question, answer=REFUSAL_LIVE, refused=True,
                             reason="the line hasn't started yet")

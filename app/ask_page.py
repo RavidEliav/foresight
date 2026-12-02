@@ -21,11 +21,19 @@ EXAMPLES_ALL = ["How did the test PR-AUC differ between runs?", "Which sensors w
 EXAMPLES_LIVE = ["How many failures were caught this hour?", "What is the model's recall so "
                  "far?", "How many runs had a data alarm?", "Which runs alarmed last?"]
 LIVE, THIS, ALL = "The line now", "This review", "All reviews"
+HELP = ("**How to read this page.** Ask a question in plain words.\n\n"
+        "- **The line now**: answered from the live line's current numbers (this session's "
+        "totals, each hour, the model and its reviews, the latest alarms).\n"
+        "- **This review**: answered from the agents' report on the review chosen in the "
+        "sidebar (Findings).\n"
+        "- **All reviews**: across every review you can see.\n\n"
+        "Every answer cites where it comes from; a question the sources can't answer gets "
+        "\"Not found\" instead of a guess.")
 SCOPES = [LIVE, THIS, ALL]
 
 
 def render(run_dir: Path | None, settings: Settings) -> None:
-    ui.page_header("Ask Foresight")
+    ui.page_header("Ask Foresight", help=HELP)
     from app.store import ALL_RUNS, LIVE_LINE
 
     if opened := st.session_state.get("chat_open"):  # a question from the sidebar: its scope
@@ -80,17 +88,21 @@ def render(run_dir: Path | None, settings: Settings) -> None:
                           label_visibility="collapsed")
         prompt = ("Ask about the line now" if live else "Ask about all reviews" if every
                   else "Ask about this review")
-        question = st.chat_input(prompt) or picked
+        # one key for every scope: the bar changes its prompt instead of being replaced (a
+        # second bar showed for a moment while the page redrew)
+        question = st.chat_input(prompt, key="ask-input") or picked
     if picked:
         st.session_state["example_turn"] = turn + 1  # use a picked example only once
     if question:
         with log, st.chat_message("user"):
             st.markdown(question)
-        with log, st.chat_message("assistant", avatar=ui.LOGO_IMAGE), \
-                st.spinner("Reading the line's numbers..." if live
-                           else "Searching all reports..." if every
-                           else "Searching this review's reports..."):
-            item = _ask(question, None if every or live else run_dir, settings, live)
+        with log, st.chat_message("assistant", avatar=ui.LOGO_IMAGE):
+            with st.spinner("Reading the line's numbers..." if live
+                            else "Searching all reports..." if every
+                            else "Searching this review's reports..."):
+                item = _ask(question, None if every or live else run_dir, settings, live)
+            if item:  # shown at once, in place of the spinner; the redraw keeps it there
+                _answer(item)
         if item:
             history.append(item)
             st.rerun()
@@ -120,23 +132,27 @@ def _show(item: dict) -> None:
     with st.chat_message("user"):
         st.markdown(item["question"])
     with st.chat_message("assistant", avatar=ui.LOGO_IMAGE):
-        st.markdown(cited(item["answer"]))  # Phase 8.10: sources as plain-name chips
-        if item.get("from_history"):
-            from app.runs import local_time
+        _answer(item)
 
-            st.caption(f"From the chat history, asked {local_time(item['time'])}")
-        if item["refused"]:
-            st.caption(f"Why: {item['reason']}")
-        if item["sources"] and ui.developer():  # technical details (Phase 8.6)
-            with st.expander(f"Sources ({len(item['sources'])})"):
-                for s in item["sources"]:
-                    if isinstance(s, str):  # logged answers keep "file § section (score)"
-                        st.markdown(f"**{s}**")
-                        continue
-                    run = f"{_run_name(s['run'])} › " if s.get("run") else ""
-                    st.markdown(f"**{run}{file_title(s['file'])} › {s['section']}** · "
-                                f"similarity {s['score']:.2f}")
-                    st.caption(s["text"])
+
+def _answer(item: dict) -> None:
+    st.markdown(cited(item["answer"]))  # Phase 8.10: sources as plain-name chips
+    if item.get("from_history"):
+        from app.runs import local_time
+
+        st.caption(f"From the chat history, asked {local_time(item['time'])}")
+    if item["refused"]:
+        st.caption(f"Why: {item['reason']}")
+    if item["sources"] and ui.developer():  # technical details (Phase 8.6)
+        with st.expander(f"Sources ({len(item['sources'])})"):
+            for s in item["sources"]:
+                if isinstance(s, str):  # logged answers keep "file § section (score)"
+                    st.markdown(f"**{s}**")
+                    continue
+                run = f"{_run_name(s['run'])} › " if s.get("run") else ""
+                st.markdown(f"**{run}{file_title(s['file'])} › {s['section']}** · "
+                            f"similarity {s['score']:.2f}")
+                st.caption(s["text"])
 
 
 def _run_name(label: str) -> str:

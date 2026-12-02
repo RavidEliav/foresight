@@ -11,11 +11,11 @@ APP = str(Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py")
 
 
 def _app(home: bool = False) -> AppTest:
-    """The app on Admin, whose "Run an analysis" tab is the analysis on demand (Phase 10; the
-    Line page's Run an analysis button leads there), or on its start page, Line."""
+    """The app on the analysis on demand (Phase 10: a developer's page at /new, in no menu;
+    the line's reviews run by themselves), or on its start page, Line."""
     at = AppTest.from_file(APP, default_timeout=60).run()
     if not home and not at.exception:
-        open_page(at, "admin")
+        open_page(at, "new")
     return at
 
 
@@ -33,7 +33,7 @@ def test_app_loads_with_brand_menu_and_environment_badge():
     """A local checkout without Google keys opens as a local developer (Phase 8.6)."""
     at = _app()
     assert not at.exception
-    assert at.title[0].value == "Admin"
+    assert at.title[0].value == "New analysis"
     home = _app(home=True)  # Phase 10: the app opens on the live line
     assert not home.exception and home.title[0].value == "Line"
     # the agents' analysis on demand is in Admin only (no button on the Line page)
@@ -43,9 +43,14 @@ def test_app_loads_with_brand_menu_and_environment_badge():
     assert "Semiconductor yield intelligence" in brand and "data:image/svg+xml" in brand
     links = [link.proto.label for link in at.sidebar.get("page_link")]
     assert links == DEVELOPER_MENU
-    # no passcode anywhere (Admin's only text field adds a Google account)
-    assert [t.key for t in at.text_input] == ["add-email"]
-    assert at.get("popover")[0].proto.popover.label == "Hi, Local"
+    admin = open_page(_app(home=True), "admin")
+    assert not admin.exception and admin.title[0].value == "Admin"
+    # Admin: no analysis on demand (the agents' review instead); no passcode anywhere (its
+    # only text field adds a Google account)
+    assert "Agents' review" in [t.label for t in admin.tabs]
+    assert "Run an analysis" not in [t.label for t in admin.tabs]
+    assert [t.key for t in admin.text_input] == ["add-email"]
+    assert admin.get("popover")[0].proto.popover.label == "Hi, Local"
 
 
 def test_upload_without_a_file_is_rejected():

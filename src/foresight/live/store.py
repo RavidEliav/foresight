@@ -220,14 +220,15 @@ def measurements(url: str, session_id: int, step: int, limit: int = 200) -> list
                       "order by measured_at desc limit %s", [session_id, step, limit])
 
 
-STATS_HOURS = """select floor(coalesce(finished_line, 0) / 60)::int as hour, count(*) as finished,
+HOUR = "to_char(date_trunc('hour', {} at time zone 'UTC'), 'YYYY-MM-DD\"T\"HH24')"
+STATS_HOURS = """select """ + HOUR.format("updated_at") + """ as hour, count(*) as finished,
   count(*) filter (where fail) as failed,
   count(*) filter (where fail and alarm_step is not null) as caught,
   count(*) filter (where not fail and alarm_step is not null) as false_alarms,
   count(*) filter (where jsonb_array_length(data_flags) > 0) as data_alarm_runs,
   max(version) as version
 from foresight.live_runs where session_id = %s and status = 'done' group by 1 order by 1"""
-STATS_STARTED = """select floor(coalesce(started_line, 0) / 60)::int as hour, count(*) as started
+STATS_STARTED = """select """ + HOUR.format("started_at") + """ as hour, count(*) as started
 from foresight.live_runs where session_id = %s group by 1"""
 STATS_CAUGHT = """select alarm_step, count(*) as n from foresight.live_runs
 where session_id = %s and status = 'done' and fail group by 1"""
@@ -238,20 +239,22 @@ from foresight.live_runs where session_id = %s"""
 
 @_either
 def stats(url: str, session_id: int) -> dict:
-    """The session's counts, in total and per line hour (see ``line_stats``)."""
+    """The session's counts, in total and per clock hour in UTC (see ``line_stats``)."""
     return line_stats(*(_rows(url, sql, [session_id]) for sql in
                         (STATS_HOURS, STATS_STARTED, STATS_CAUGHT, STATS_ALL)))
 
 
 def line_stats(hours: list[dict], started: list[dict], caught: list[dict],
                everything: list[dict]) -> dict:
-    """Per line hour: runs started and finished, failed, caught early (alarmed before the final
-    test), missed, false alarms and runs with a data alarm; the totals; and how many failures
-    each step had caught by then (cumulative)."""
-    begun = {int(r["hour"]): int(r["started"]) for r in started}
+    """Per clock hour ("2026-12-02T18", in UTC; the pages show it in the viewer's time): runs
+    started and finished, failed, caught early (alarmed before the final test), missed, false
+    alarms and runs with a data alarm; the totals; and how many failures each step had caught
+    by then (cumulative)."""
+    begun = {str(r["hour"]): int(r["started"]) for r in started}
+    done = {str(r["hour"]): r for r in hours}
     rows = []
-    for h in sorted({*begun, *(int(r["hour"]) for r in hours)}):
-        r = next((x for x in hours if int(x["hour"]) == h), {})
+    for h in sorted({*begun, *done}):
+        r = done.get(h, {})
         failed, caught_n = int(r.get("failed") or 0), int(r.get("caught") or 0)
         rows.append({"hour": h, "started": begun.get(h, 0), "finished": int(r.get("finished") or 0),
                      "failed": failed, "caught": caught_n, "missed": failed - caught_n,
@@ -267,6 +270,14 @@ def line_stats(hours: list[dict], started: list[dict], caught: list[dict],
     total["measured"] = int(every.get("measured") or 0)
     total["data_alarm_runs_all"] = int(every.get("data_alarm_runs") or 0)
     return {"hours": rows, "total": total}
+
+
+@_either
+def run_measurements(url: str, session_id: int, run_key: str) -> list[dict]:
+    """One run's measurements, step by step, with when each was taken."""
+    return _rows(url, "select step, measured_at, sensor_values from foresight.live_measurements "
+                      "where session_id = %s and run_key = %s order by step",
+                 [session_id, run_key])
 
 
 @_either

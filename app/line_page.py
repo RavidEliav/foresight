@@ -1,6 +1,6 @@
 """Phase 10: Line, the start page. The live line as a factory view: runs move through the six
 steps to the final test, each colored by its failure risk; alarms and results as they happen,
-and the line's statistics per line hour."""
+and the line's statistics per hour (the viewer's clock time)."""
 
 from __future__ import annotations
 
@@ -19,14 +19,27 @@ STATION_W = 0.84
 STEP_MINUTES, TEST_MINUTES = 2.0, 3.0  # the line's mean step time and its final test (LineConfig)
 
 LEGEND = [("●", charts.GREEN, "normal"), ("●", charts.AMBER, "risk near the alarm limit"),
-          ("◆", charts.RED, "alarmed: likely to fail"), ("●", charts.SLATE, "no model yet"),
+          ("◆", charts.RED, "alarmed: likely to fail"), ("●", charts.SLATE, "not scored yet"),
           ("✕", charts.RED, "failed the final test"), ("●", charts.GREEN, "passed"),
           ("◯", charts.AMBER, "ring: it had alarmed")]
+HELP = ("**How to read this page.** A simulated production line: each run (a wafer lot) "
+        "goes through 6 steps, then a final test that says pass or fail.\n\n"
+        "- **The line now**: every run on the line, by its number, in the step it is in "
+        "(left of a box: just arrived). Its color is its failure risk so far: green normal, "
+        "amber close to the alarm limit, red diamond alarmed (likely to fail).\n"
+        "- **Results**: the latest runs out of the final test: a red cross failed, a green "
+        "dot passed; an amber ring means it had alarmed before.\n"
+        "- **Failures caught**: failing runs that alarmed before their final test (the "
+        "earlier, the more time to act).\n"
+        "- **Live feed**: alarms, failures and model updates as they happen.\n"
+        "- **Line statistics**: the counts per hour of your clock time.\n\n"
+        "The model learns only from runs that have finished their final test; it never "
+        "sees a run's result before that.")
 
 
 def render(settings: Settings) -> None:
     live_view.style()
-    ui.page_header("Line")
+    ui.page_header("Line", help=HELP)
     url = live_view.address(settings)
 
     @st.fragment(run_every=live_view.REFRESH)
@@ -208,28 +221,29 @@ def _event_text(event: dict) -> tuple[str, str]:
     if kind == "data":
         return ICONS["data"], f"<b>{key}</b> data alarm at step {d.get('step')}: " \
                               f"{d.get('text', 'data check')}"
-    return ICONS["control"], f"Line {d.get('action', 'control')}"
+    names = {"pause": "Line paused", "resume": "Line resumed",
+             "speed": f"Speed set to ×{d.get('value')}",
+             "agents": "The agents' review was asked for"}
+    return ICONS["control"], names.get(d.get("action"), f"Line {d.get('action', 'control')}")
 
 
 def feed(snap: dict) -> None:
-    now = snap.get("read_at") or datetime.now(UTC)
     shown = [e for e in snap["events"] if e["kind"] != "outcome"
              or (e.get("detail") or {}).get("fail") or (e.get("detail") or {}).get("alarm_step")]
     if not shown:
         st.caption("Nothing yet: alarms, failures and model reviews appear here.")
         return
 
-    def when(event: dict) -> str:  # the line time it happened, else how long ago
-        line = (event.get("detail") or {}).get("line")
-        return live_view.clock(line) if line is not None else live_view.ago(event["at"], now)
+    def when(event: dict) -> str:  # the viewer's clock time
+        return live_view.local(event["at"]) if event.get("at") else ""
 
     rows = "".join(f'<div><span class="t">{when(e)}</span>'
                    f'<span class="i">{icon}</span><span>{text}</span></div>'
                    for e in shown[:7] for icon, text in [_event_text(e)])
     st.html(f'<div class="fs-feed">{rows}</div>')
     if not ui.phone():
-        st.caption("Times are line time (hours:minutes since the session started). Passing "
-                   "runs without an alarm are left out.")
+        st.caption("Your clock time. Passing runs without an alarm are left out (they are "
+                   "in Latest finished runs).")
 
 
 def finished(snap: dict) -> None:
@@ -269,12 +283,12 @@ def stats_table(stats: dict, hours: int | None = 12) -> pd.DataFrame:
     names = {"started": "Started", "finished": "Finished", "failed": "Failed",
              "caught": "Caught early", "missed": "Missed", "false_alarms": "False alarms",
              "data_alarm_runs": "Data alarms"}
-    rows = [{"Line hour": f"{r['hour']}:00–{r['hour'] + 1}:00",
+    rows = [{"Hour": live_view.hour(r["hour"]),
              **{v: r[k] for k, v in names.items()},
              "Model": "limits" if not r.get("version") else f"v{r['version']}"}
             for r in reversed(stats["hours"])][:hours]
     total = stats["total"]
-    rows.insert(0, {"Line hour": "All", **{v: total[k] for k, v in names.items()},
+    rows.insert(0, {"Hour": "Whole session", **{v: total[k] for k, v in names.items()},
                     "Model": ""})
     return pd.DataFrame(rows)
 
@@ -285,10 +299,10 @@ def statistics(url: str, session: dict) -> None:
         st.caption("No runs yet.")
         return
     ui.table(stats_table(stats), max_rows=7 if ui.phone() else 9)
-    st.caption("Per line hour, newest first (the line's own clock: at ×20 a line hour passes "
-               "in 3 real minutes). Caught early: failed runs that alarmed before their final "
-               "test. False alarms: passing runs that alarmed. Data alarms: runs with a data "
-               "problem (see Data).")
+    st.caption("Per hour of your clock time, newest first; a run counts in the hour it "
+               "started (Started) or finished (the rest). Caught early: failed runs that "
+               "alarmed before their final test. False alarms: passing runs that alarmed. Data "
+               "alarms: runs with a data problem (see Data).")
 
 
 def away(url: str, session: dict) -> None:

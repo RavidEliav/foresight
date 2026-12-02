@@ -238,19 +238,27 @@ def measurements(url, session_id, step, limit=200):
                       "limit ?", [session_id, step, limit])
 
 
+def run_measurements(url, session_id, run_key):
+    return _rows(url, "select step, measured_at, sensor_values from live_measurements where "
+                      "session_id = ? and run_key = ? order by step", [session_id, run_key])
+
+
+HOUR = "substr(replace({}, ' ', 'T'), 1, 13)"  # stored in UTC: '2026-12-02T18'
+
+
 def stats(url, session_id):
     from foresight.live.store import line_stats
 
     flagged = "json_array_length(data_flags) > 0"
     return line_stats(
-        _rows(url, "select cast(coalesce(finished_line, 0) / 60 as integer) as hour, "
+        _rows(url, f"select {HOUR.format('updated_at')} as hour, "
                    "count(*) as finished, sum(fail = 1) as failed, "
                    "sum(fail = 1 and alarm_step is not null) as caught, "
                    "sum(fail = 0 and alarm_step is not null) as false_alarms, "
                    f"sum({flagged}) as data_alarm_runs, max(version) as version "
                    "from live_runs where session_id = ? and status = 'done' group by 1 "
                    "order by 1", [session_id]),
-        _rows(url, "select cast(coalesce(started_line, 0) / 60 as integer) as hour, "
+        _rows(url, f"select {HOUR.format('started_at')} as hour, "
                    "count(*) as started from live_runs where session_id = ? group by 1",
               [session_id]),
         _rows(url, "select alarm_step, count(*) as n from live_runs where session_id = ? and "

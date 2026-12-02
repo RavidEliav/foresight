@@ -1,7 +1,8 @@
 """Phase 10: the live line's tables in Postgres (foresight.live.store), on a throwaway database."""
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -64,7 +65,7 @@ def test_a_session_ticks_reviews_and_is_read_back(url):
 
 
 def test_line_statistics_and_a_review_window(url):
-    """Per line hour and in total: started, finished, failed, caught early, false alarms, data
+    """Per clock hour and in total: started, finished, failed, caught early, false alarms, data
     alarms; the failures caught by each step; and a line review's runs found by its analysis."""
     from foresight.live import store
     from foresight.live.facts import line_facts
@@ -72,10 +73,13 @@ def test_line_statistics_and_a_review_window(url):
     env = f"stats-{datetime.now(UTC).timestamp():.0f}"
     sid = store.create_session(url, env, "synthetic")
 
+    earlier = datetime.now(UTC) - timedelta(hours=3)  # two runs started three hours ago
+
     def run(key, minute, fail=None, alarm=None, flags=(), status="done"):
         return {"key": key, "index": int(key[1:]), "step": 6, "status": status, "risks": {},
                 "version": 2, "alarm_step": alarm, "fail": fail, "data_flags": list(flags),
-                "started_line": minute - 15, "step_line": minute, "finished_line": minute}
+                "started_line": minute - 15, "step_line": minute, "finished_line": minute,
+                "started_at": earlier if minute < 45 else None}
 
     store.write_tick(url, sid, 130.0, [
         run("Y00001", 30, fail=True, alarm=2), run("Y00002", 40, fail=False, alarm=4),
@@ -89,9 +93,12 @@ def test_line_statistics_and_a_review_window(url):
     assert total["data_alarm_runs"] == 1 and total["data_alarm_runs_all"] == 1
     assert total["measured"] == 6
     assert total["caught_by_step"] == {1: 0, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2}
-    hours = {r["hour"]: r for r in stats["hours"]}
-    assert (hours[0]["finished"], hours[0]["failed"], hours[0]["caught"]) == (3, 1, 1)
-    assert (hours[1]["finished"], hours[1]["missed"], hours[1]["started"]) == (2, 1, 2)
+    hours = {r["hour"]: r for r in stats["hours"]}  # UTC clock hours, "2026-12-02T18"
+    before = earlier.strftime("%Y-%m-%dT%H")
+    assert hours[before]["started"] == 2 and hours[before]["finished"] == 0
+    now = [r for h, r in hours.items() if h != before]
+    assert sum(r["finished"] for r in now) == 5 and sum(r["started"] for r in now) == 4
+    assert sum(r["caught"] for r in now) == 2 and sum(r["missed"] for r in now) == 1
 
     store.add_review(url, sid, {"review": 1, "version": 2, "promoted": True, "labels": 5,
                                 "fails": 3})
@@ -102,7 +109,8 @@ def test_line_statistics_and_a_review_window(url):
     window = store.finished_between(url, sid, "Y00001", "Y00005")
     assert [r["run_key"] for r in window] == ["Y00001", "Y00002", "Y00003", "Y00004", "Y00005"]
 
-    facts = line_facts(url, env)  # Ask Foresight's "The line now" sheet
+    facts = line_facts(url, env, ZoneInfo("Asia/Jerusalem"))  # "The line now" sheet
     assert "## Totals this session" in facts and "caught early (alarmed before the final " \
         "test): 2 of 3 (66.7%)" in facts
-    assert "Line hour 2 (2:00 to 3:00) (the current line hour)" in facts
+    here = datetime.now(ZoneInfo("Asia/Jerusalem"))
+    assert f"- {here:%H}:00–" in facts and "(the current hour)" in facts

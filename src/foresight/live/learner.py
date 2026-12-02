@@ -159,6 +159,28 @@ class Learner:
         self.champion: Version | None = None          # version 0 until the first model
         self.reviews: list[dict] = []                # every review, promoted or not
         self._since_review = 0
+        # earlier sessions' finished runs, when a session carries their learning on (values
+        # and outcomes only: the live metrics are this session's own)
+        self.memory_X = np.empty((0, N_FEATURES))
+        self.memory_y = np.empty(0, dtype=int)
+        self.carried: dict | None = None
+
+    def __setstate__(self, state: dict) -> None:  # a checkpoint from before carrying existed
+        self.__dict__.update(state)
+        self.__dict__.setdefault("memory_X", np.empty((0, N_FEATURES)))
+        self.__dict__.setdefault("memory_y", np.empty(0, dtype=int))
+        self.__dict__.setdefault("carried", None)
+
+    def carry_from(self, previous: Learner, session_id: int | None = None,
+                   keep: int = 5000) -> None:
+        """Start from where ``previous`` left off: its live model (version, alarm thresholds)
+        and every run it learned from (the latest ``keep``), so a new session doesn't lose the
+        learning. The new session's own metrics start empty."""
+        _, X, y = previous._finished()
+        self.memory_X, self.memory_y = X[-keep:], y[-keep:]
+        self.champion = previous.champion
+        self.carried = {"session": session_id, "version": previous._version_number(),
+                        "runs": len(self.memory_y), "fails": int(self.memory_y.sum())}
 
     # --- the live line's events ------------------------------------------------------------
 
@@ -187,7 +209,11 @@ class Learner:
         if self._version_number() > 0 and n % self.cfg.track_every == 0:
             self._track()
         if self._model_ready():
-            if self._version_number() == 0 or self._since_review >= self.cfg.retrain_every:
+            # a carried model is first reviewed once a full test window of this session's runs
+            # was scored live by it (a fair comparison with the challenger)
+            waiting = self.carried and self._version_number() > 0 and n < self.cfg.recent
+            if not waiting and (self._version_number() == 0
+                                or self._since_review >= self.cfg.retrain_every):
                 return self.review()
         elif n >= self.cfg.limits_after and (n - self.cfg.limits_after) % \
                 self.cfg.limits_every == 0:
@@ -195,17 +221,23 @@ class Learner:
         return None
 
     def _model_ready(self) -> bool:
-        fails = sum(f for _, f in self.outcomes)
-        return len(self.outcomes) >= self.cfg.min_labels and fails >= self.cfg.min_fails
+        fails = sum(f for _, f in self.outcomes) + int(self.memory_y.sum())
+        return self._labels() >= self.cfg.min_labels and fails >= self.cfg.min_fails
+
+    def _labels(self) -> int:
+        """Finished runs to learn from: this session's and any carried from earlier ones."""
+        return len(self.outcomes) + len(self.memory_y)
 
     def _version_number(self) -> int:
         return 0 if self.champion is None else self.champion.number
 
-    def _finished(self) -> tuple[list[str], np.ndarray, np.ndarray]:
+    def _finished(self) -> tuple[list[str | None], np.ndarray, np.ndarray]:
+        """Every finished run to learn from, oldest first (carried runs have no key here)."""
         keys = [k for k, _ in self.outcomes]
-        X = np.vstack([self.values[k] for k in keys])
-        y = np.array([f for _, f in self.outcomes], dtype=int)
-        return keys, X, y
+        X = np.vstack([self.memory_X, *[self.values[k][None, :] for k in keys]])
+        y = np.concatenate([self.memory_y,
+                            np.array([f for _, f in self.outcomes], dtype=int)])
+        return [None] * len(self.memory_y) + keys, X, y
 
     # --- version 0: control limits, before any model --------------------------------------
 
@@ -289,6 +321,7 @@ class Learner:
             "thresholds": {s: _round(t) for s, t in self.champion.thresholds.items()},
             "quantile": _round(self.champion.quantile),
             "calibration_runs": len(calibration),
+            "carried_runs": len(self.memory_y),
             "top_sensors": best[N_STEPS].top_sensors(),
             "metrics": self.metrics(),
         }
@@ -376,7 +409,7 @@ class Learner:
     def _thresholds(self, scores: np.ndarray) -> tuple[dict[int, float], float]:
         """One quantile for every step, chosen so that about alarm_budget of the runs cross
         their step's threshold at some step (less while the line has few finished runs)."""
-        early = min(1.0, len(self.outcomes) / self.cfg.calibrate_min)
+        early = min(1.0, self._labels() / self.cfg.calibrate_min)
         target = self.cfg.alarm_budget * early
         lo, hi = 0.5, 1.0
         for _ in range(30):

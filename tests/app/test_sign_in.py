@@ -123,8 +123,8 @@ def test_a_user_sees_only_their_own_runs_and_the_reference_run():
 
     at = open_page(_app(DEVELOPER, "Ravid Eliav"), "report")  # the developer sees every run
     assert len(at.sidebar.selectbox(key="view_run").options) == 3
-    # Admin's Run an analysis tab lists them all
-    open_page(at, "admin")
+    # the analysis on demand (a developer's /new) lists them all
+    open_page(at, "new")
     assert "Analysis history (2)" in [e.label for e in at.expander]
 
 

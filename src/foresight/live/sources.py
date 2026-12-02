@@ -87,6 +87,14 @@ class SyntheticSource:
                 "note": "Runs carrying the hidden fault are pushed up on these sensors and fail "
                         "much more often. The models are never told."}
 
+    def shifts_between(self, first: int, last: int) -> list[list]:
+        """The tool shifts that touch runs ``first`` to ``last``: [first run, last run, step,
+        size in spreads]. Known only because the data is synthetic (the Model page marks
+        them, to show what the model had to cope with)."""
+        return [[start, start + length - 1, step + 1, round(size, 2)]
+                for start, length, step, size in sorted(self.shifts)
+                if start <= last and start + length - 1 >= first]
+
     def run(self, index: int) -> RunSpec:
         from foresight.live.process import step_sensors
 

@@ -37,6 +37,8 @@ class LineConfig:
     step_spread: float = 0.35         # log-normal sigma of a step's time
     final_test_minutes: float = 3.0   # from the last step to the pass/fail result
     seed: int = 42
+    first_index: int = 0              # the source's first run (a new SYNTHETIC session goes on
+    #                                   with runs no earlier session has seen)
 
 
 @dataclass(frozen=True)
@@ -59,13 +61,14 @@ class Line:
                  state: dict | None = None):
         self.source, self.config = source, config or LineConfig()
         self.rng = np.random.default_rng(self.config.seed)
-        self.clock, self.next_index, self.seq = 0.0, 0, 0
+        self.clock, self.next_index, self.seq = 0.0, self.config.first_index, 0
         self.heap: list[tuple[float, int, int, str, int, int]] = []
         self.progress: dict[str, dict] = {}  # runs started and not yet out of the final test
         if state:
             self._load(state)
         else:
-            self._schedule(self.rng.exponential(1 / self.config.runs_per_minute), "start", 0, 0)
+            self._schedule(self.rng.exponential(1 / self.config.runs_per_minute), "start",
+                           self.config.first_index, 0)
 
     # --- running ---------------------------------------------------------------------------
 

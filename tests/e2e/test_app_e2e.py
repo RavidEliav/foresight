@@ -81,13 +81,13 @@ def test_e1_app_loads_and_shows_environment(app_page: Page, expected_env):
 
 
 def test_e2_the_live_pages_show_the_line(app_page: Page):
-    """Phase 10: the worker runs beside the app (in CI at 60x speed): the line moves, its data
+    """Phase 10: the worker runs beside the app (in CI at 20x speed): the line moves, its data
     streams and the model page follows it."""
     page = app_page
     expect(page.get_by_test_id("stMetric").filter(has_text="On the line")).to_be_visible(
         timeout=60_000)
     expect(page.get_by_text("Real SECOM runs").first).to_be_visible()
-    expect(page.locator(".st-key-card-line-factory .js-plotly-plot")).to_be_visible(
+    expect(page.locator(".st-key-card-line-main-0 .js-plotly-plot")).to_be_visible(
         timeout=30_000)
 
     _goto(page, "Data")
@@ -99,7 +99,7 @@ def test_e2_the_live_pages_show_the_line(app_page: Page):
     _goto(page, "Model")
     trained = page.get_by_test_id("stMetric").filter(has_text="Live PR-AUC")
     waiting = page.get_by_text("The first model is trained after")
-    expect(trained.or_(waiting)).to_be_visible(timeout=60_000)
+    expect(trained.or_(waiting).first).to_be_visible(timeout=60_000)
     expect(page.get_by_test_id("stException")).to_have_count(0)
 
 
@@ -120,8 +120,8 @@ def _open_extended(page: Page, tab: str) -> None:
 
 
 def test_e3_report_labels_facts_and_hypotheses_and_downloads(app_page: Page):
+    _goto(app_page, "Findings")  # Phase 10: the analysis picker is on Findings and Ask
     _show_reference_run(app_page)
-    _goto(app_page, "Findings")
     expect(app_page.get_by_test_id("stMetric").filter(has_text="Failing runs caught")
            ).to_be_visible()
     expect(app_page.get_by_text("Key findings").last).to_be_visible()  # the first tab
@@ -189,7 +189,7 @@ def test_e9_every_page_fits_one_screen(browser, app_url, width, height):
             too_tall[title] = round(measured)
     assert not too_tall, f"taller than the screen at {width}x{height}: {too_tall}"
     if phone:  # the "Hi, name" menu opens with a tap (Streamlit's header lay over it)
-        page.get_by_test_id("stPopover").get_by_role("button").tap()
+        page.get_by_test_id("stPopover").get_by_role("button", name="Hi,").tap()
         expect(page.get_by_text("My activity").last).to_be_visible(timeout=10_000)
     context.close()
 

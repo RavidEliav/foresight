@@ -62,6 +62,7 @@ class LearnConfig:
     track_min: int = 40         # ...once the current model has scored a step this many times
     cv_folds: int = 3
     trees: int = 200
+    jobs: int = 2               # CPU cores for training (the app shares the machine)
     seed: int = 42
 
 
@@ -79,7 +80,8 @@ def _pipeline(family: str, cfg: LearnConfig) -> Pipeline:
     return Pipeline([("impute", SimpleImputer(strategy="median")),
                      ("model", RandomForestClassifier(
                          n_estimators=cfg.trees, min_samples_leaf=10, max_features=0.1,
-                         class_weight="balanced_subsample", n_jobs=-1, random_state=cfg.seed))])
+                         class_weight="balanced_subsample", n_jobs=cfg.jobs,
+                         random_state=cfg.seed))])
 
 
 def pr_auc(y: np.ndarray, scores: np.ndarray) -> float | None:

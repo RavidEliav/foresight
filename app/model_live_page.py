@@ -35,7 +35,8 @@ def render(settings: Settings) -> None:
               [("Caught by step", lambda: by_step(summary)),
                ("Top sensors", lambda: top_sensors(reviews[-1]))]],
              key="model-live", widths=[3, 2])
-    ui.section_label("The current model, step by step")
+    ui.section_label("Extended data")
+    ui.label("The current model, step by step")
     current(reviews)
 
 
@@ -82,7 +83,7 @@ def over_time(reviews: list[dict]) -> None:
     fig.add_hline(y=0.10, line={"color": "rgba(251,191,36,.4)", "dash": "dash", "width": 1},
                   annotation_text="alarm budget 10%", annotation_font_color=charts.AMBER)
     fig.update_layout(xaxis={"title": "finished runs"}, yaxis={"tickformat": ".0%"})
-    charts.show(fig, key="model-over-time", height=charts.ROW_HEIGHT)
+    charts.show(fig, key="model-over-time", height=charts.ROW_HEIGHT - 50)
     st.caption("On the latest 200 finished runs at each review. Dotted lines: a new model "
                "was promoted.")
 
@@ -98,7 +99,7 @@ def duel(reviews: list[dict]) -> None:
                                        for r in reviews]))
     fig.update_layout(barmode="group", xaxis={"title": "review"},
                       yaxis={"title": "PR-AUC on the latest runs"})
-    charts.show(fig, key="model-duel", height=charts.ROW_HEIGHT)
+    charts.show(fig, key="model-duel", height=charts.ROW_HEIGHT - 50)
     st.caption("Green: promoted. Red: kept the live model. Both scored on the same latest runs.")
 
 
@@ -112,7 +113,7 @@ def by_step(summary: dict) -> None:
                            text=values, textposition="outside",
                            hovertemplate="%{y} failures caught by %{x}<extra></extra>"))
     fig.update_layout(yaxis={"title": f"failures caught (of {fails})", "rangemode": "tozero"})
-    charts.show(fig, key="model-by-step", height=charts.ROW_HEIGHT)
+    charts.show(fig, key="model-by-step", height=charts.ROW_HEIGHT - 50)
     st.caption("Cumulative: a failure caught at step 2 counts from step 2 on.")
 
 
@@ -127,7 +128,7 @@ def top_sensors(review: dict) -> None:
     fig = go.Figure(go.Bar(x=weights, y=labels, orientation="h", marker_color=charts.VIOLET,
                            hovertemplate="%{y}: %{x:.4f}<extra></extra>"))
     fig.update_layout(xaxis={"title": "weight in the step-6 model"})
-    charts.show(fig, key="model-top", height=charts.ROW_HEIGHT)
+    charts.show(fig, key="model-top", height=charts.ROW_HEIGHT - 50)
     st.caption("Correlations, not causes: the sensor names are anonymized.")
 
 

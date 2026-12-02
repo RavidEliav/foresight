@@ -30,8 +30,13 @@ def render(settings: Settings) -> None:
     st.html(live_view.status_line(session))
     sid = session["session_id"]
     left, right = st.columns([3, 2], vertical_alignment="bottom")
-    step = left.segmented_control("Step", list(range(1, N_STEPS + 1)), default=1,
-                                  format_func=lambda s: f"Step {s}", key="data-step") or 1
+    steps = list(range(1, N_STEPS + 1))
+    if ui.phone():  # six buttons don't fit a phone's width: a list instead
+        step = left.selectbox("Step", steps, format_func=lambda s: f"Step {s}",
+                              key="data-step-list")
+    else:
+        step = left.segmented_control("Step", steps, default=1,
+                                      format_func=lambda s: f"Step {s}", key="data-step") or 1
     rows = live_view.measurements(url, sid, step, 200)
     frame = _frame(rows)
     usable = [c for c in step_sensors()[step - 1] if c in frame and frame[c].notna().mean() > 0.5
@@ -42,9 +47,14 @@ def render(settings: Settings) -> None:
     sensor = right.selectbox("Sensor", usable, key=f"data-sensor-{step}")
     outcomes = {r["run_key"]: r["fail"] for r in snap["done"]}
     tiles(snap, rows, step)
-    ui.cards([[("Sensor stream", lambda: stream(frame, sensor, outcomes))],
-              [(f"Step {step}: the latest {HEAT_RUNS} runs", lambda: heatmap(frame, usable))]],
-             key="data-live", widths=[3, 2])
+    main = [[("Sensor stream", lambda: stream(frame, sensor, outcomes), "Stream")],
+            [(f"Step {step}: the latest {HEAT_RUNS} runs", lambda: heatmap(frame, usable),
+              "Heatmap")]]
+    if ui.phone():  # one card with tabs: the data alarms are its third tab
+        ui.cards([*main, [("Data alarms", lambda: health(url, sid), "Alarms")]], key="data-live")
+        return
+    ui.cards(main, key="data-live", widths=[3, 2])
+    ui.section_label("Extended data")
     ui.cards([[("Data alarms", lambda: health(url, sid))]], key="data-health")
 
 
@@ -62,7 +72,7 @@ def tiles(snap: dict, rows: list[dict], step: int) -> None:
     missing = sum(v is None for v in values) / len(values) if values else None
     recent = [e for e in snap["events"] if e["kind"] == "data"]
     flagged = sum(1 for r in snap["done"][:200] if r.get("data_flags"))
-    ui.kpis([
+    tiles = [
         ("Runs measured here", str(len(rows)), f"step {step} of {N_STEPS}",
          "The latest runs this step measured (up to 200)."),
         ("Sensors", str(len(step_sensors()[step - 1])), "measured at this step",
@@ -72,7 +82,8 @@ def tiles(snap: dict, rows: list[dict], step: int) -> None:
         ("Runs with a data alarm", str(flagged), f"of the latest {min(200, len(snap['done']))}",
          "The live Data Contract flags a step with many usual sensors missing or several far "
          f"outside their range. Latest in the feed: {len(recent)}."),
-    ])
+    ]
+    ui.kpis(tiles[2:] if ui.phone() else tiles)  # a phone: the two that need attention
 
 
 def stream(frame: pd.DataFrame, sensor: str, outcomes: dict) -> None:
@@ -101,9 +112,9 @@ def stream(frame: pd.DataFrame, sensor: str, outcomes: dict) -> None:
             customdata=[values.index[i] for i in idx],
             hovertemplate="%{customdata}<br>%{y:.4g}<extra>" + name + "</extra>"))
     fig.update_layout(xaxis={"title": "runs, oldest to newest"}, yaxis={"title": sensor})
-    charts.show(fig, key="data-stream", height=charts.ROW_HEIGHT + 20)
-    st.caption("Band: median ± 3 robust standard deviations of these runs. Outcomes appear "
-               "after each run's final test.")
+    charts.show(fig, key="data-stream", height=charts.ROW_HEIGHT - 70)
+    if not ui.phone():
+        st.caption("Band: median ± 3 robust SDs. Outcomes appear after the final test.")
 
 
 def heatmap(frame: pd.DataFrame, usable: list[str]) -> None:
@@ -118,9 +129,9 @@ def heatmap(frame: pd.DataFrame, usable: list[str]) -> None:
         hovertemplate="%{y} · %{x}<br>z %{z:.1f}<extra></extra>"))
     fig.update_layout(xaxis={"showticklabels": False, "title": f"{len(usable)} sensors"},
                       yaxis={"title": "", "tickfont": {"size": 9}, "autorange": "reversed"})
-    charts.show(fig, key="data-heat", height=charts.ROW_HEIGHT + 20)
-    st.caption("Each cell: how far a reading is from the sensor's median, in robust standard "
-               "deviations. Grey: missing.")
+    charts.show(fig, key="data-heat", height=charts.ROW_HEIGHT - 70)
+    if not ui.phone():
+        st.caption("Distance from each sensor's median, in robust SDs.")
 
 
 def health(url: str, session_id: int) -> None:

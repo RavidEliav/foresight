@@ -20,9 +20,11 @@ STATION_W = 0.84
 def render(settings: Settings, admin=None) -> None:
     live_view.style()
     ui.page_header("Line")
+    status, action = st.columns([5, 1], vertical_alignment="center")
     if admin is not None and ui.developer():  # the CrewAI analysis on demand, in Admin
-        with st.container(key="line-actions"):
-            if st.button("Run an analysis", key="home-new", icon=":material/play_arrow:"):
+        with action:
+            if st.button("Run an analysis", key="home-new", icon=":material/play_arrow:",
+                         width="stretch"):
                 st.session_state["admin_tab"] = "Run an analysis"
                 st.switch_page(admin)
     url = live_view.address(settings)
@@ -33,14 +35,16 @@ def render(settings: Settings, admin=None) -> None:
         if live_view.unavailable(snap, ":material/precision_manufacturing:"):
             return
         session = snap["session"]
-        st.html(live_view.status_line(session))
+        status.html(live_view.status_line(session))
         away(url, session)
         summary = session.get("summary") or {}
         tiles(summary)
-        with st.container(key="card-line-factory"):
-            charts.show(factory(snap, summary), key="line-factory", height=330)
-        ui.cards([[("Live feed", lambda: feed(snap))],
-                  [("Latest finished runs", lambda: finished(snap))]], key="line-bottom")
+        ui.cards([[("The line now", lambda: charts.show(factory(snap, summary),
+                                                        key="line-factory", height=260),
+                    "Line")],
+                  [("Live feed", lambda: feed(snap), "Feed")]], key="line-main", widths=[3, 2])
+        ui.section_label("Extended data")
+        ui.cards([[("Latest finished runs", lambda: finished(snap))]], key="line-bottom")
 
     live()
 
@@ -179,7 +183,7 @@ def feed(snap: dict) -> None:
         return
     rows = "".join(f'<div><span class="t">{live_view.ago(e["at"], now)}</span>'
                    f'<span class="i">{icon}</span><span>{text}</span></div>'
-                   for e in shown[:9] for icon, text in [_event_text(e)])
+                   for e in shown[:7] for icon, text in [_event_text(e)])
     st.html(f'<div class="fs-feed">{rows}</div>')
 
 

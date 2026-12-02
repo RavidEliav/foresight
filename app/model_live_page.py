@@ -30,11 +30,15 @@ def render(settings: Settings) -> None:
                 "finished runs. Until then the line alarms on control limits.",
                 icon=":material/hourglass_top:")
         return
-    ui.cards([[("Live results over time", lambda: over_time(reviews)),
-               ("Challenger vs live", lambda: duel(reviews))],
-              [("Caught by step", lambda: by_step(summary)),
-               ("Top sensors", lambda: top_sensors(reviews[-1]))]],
-             key="model-live", widths=[3, 2])
+    groups = [[("Live results over time", lambda: over_time(reviews), "Over time"),
+               ("Challenger vs live", lambda: duel(reviews), "Reviews")],
+              [("Caught by step", lambda: by_step(summary), "By step"),
+               ("Top sensors", lambda: top_sensors(reviews[-1]), "Sensors")]]
+    if ui.phone():  # one card with tabs (the model per step is one of them)
+        ui.cards([*groups, [("The current model", lambda: current(reviews), "Model")]],
+                 key="model-live")
+        return
+    ui.cards(groups, key="model-live", widths=[3, 2])
     ui.section_label("Extended data")
     ui.label("The current model, step by step")
     current(reviews)

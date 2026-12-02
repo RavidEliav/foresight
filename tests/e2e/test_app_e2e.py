@@ -94,7 +94,9 @@ def test_e2_the_live_pages_show_the_line(app_page: Page):
     expect(page.get_by_text("Sensor stream")).to_be_visible(timeout=60_000)
     expect(page.get_by_test_id("stMetric").filter(has_text="Missing values")).to_be_visible()
     page.get_by_role("radio", name="Step 4").click()  # another step's sensors
-    expect(page.get_by_text("Step 4: the latest 30 runs")).to_be_visible(timeout=30_000)
+    # early in a session no run may have reached step 4 yet: the page says so
+    expect(page.get_by_text("Step 4: the latest 30 runs").or_(
+        page.get_by_text("No measurements at this step yet"))).to_be_visible(timeout=30_000)
 
     _goto(page, "Model")
     trained = page.get_by_test_id("stMetric").filter(has_text="Live PR-AUC")

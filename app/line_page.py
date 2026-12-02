@@ -39,12 +39,16 @@ def render(settings: Settings, admin=None) -> None:
         away(url, session)
         summary = session.get("summary") or {}
         tiles(summary)
-        ui.cards([[("The line now", lambda: charts.show(factory(snap, summary),
-                                                        key="line-factory", height=260),
-                    "Line")],
-                  [("Live feed", lambda: feed(snap), "Feed")]], key="line-main", widths=[3, 2])
+        main = [[("The line now", lambda: charts.show(factory(snap, summary),
+                                                      key="line-factory", height=260), "Line")],
+                [("Live feed", lambda: feed(snap), "Feed")]]
+        latest = [("Latest finished runs", lambda: finished(snap), "Results")]
+        if ui.phone():  # one card with tabs, so the page fits a phone's screen
+            ui.cards([*main, latest], key="line-main")
+            return
+        ui.cards(main, key="line-main", widths=[3, 2])
         ui.section_label("Extended data")
-        ui.cards([[("Latest finished runs", lambda: finished(snap))]], key="line-bottom")
+        ui.cards([latest], key="line-bottom")
 
     live()
 
@@ -52,7 +56,7 @@ def render(settings: Settings, admin=None) -> None:
 def tiles(summary: dict) -> None:
     m = summary.get("metrics") or {}
     version = summary.get("version", 0)
-    ui.kpis([
+    items = [
         ("On the line", str(summary.get("on_line", 0)),
          f"{summary.get('testing', 0)} in final test", "Runs started and not yet tested."),
         ("Failures caught", f"{m.get('caught', 0)} of {m.get('fails', 0)}",
@@ -65,7 +69,8 @@ def tiles(summary: dict) -> None:
          f"next review in {summary.get('next_review_in', '–')} runs",
          "Version 0 uses control limits only (no labels yet); then a new model is trained "
          "and compared every 50 finished runs."),
-    ])
+    ]
+    ui.kpis(items[:2] if ui.phone() else items)
 
 
 def _color(run: dict, thresholds: dict) -> str:

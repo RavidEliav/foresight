@@ -91,11 +91,14 @@ def status_line(session: dict) -> str:
     source = SOURCE_NAMES.get(session["source"], session["source"])
     synthetic = ' <span class="fs-live-syn">SYNTHETIC</span>' if session["source"] != "secom" \
         else ""
+    from app import ui
+
+    details = "" if ui.phone() else (  # a phone: the state and the source only
+        f'<span>speed ×{float(session["speed"]):g}</span>'
+        f'<span>line time {hours} h {mins:02d} min</span>'
+        f'<span>{N_STEPS} simulated steps</span>')
     return (f'<div class="fs-live-status"><span class="dot" style="background:{color}"></span>'
-            f'<b>{state}</b><span>{source}{synthetic}</span>'
-            f'<span>speed ×{float(session["speed"]):g}</span>'
-            f'<span>line time {hours} h {mins:02d} min</span>'
-            f'<span>{N_STEPS} simulated steps</span></div>')
+            f'<b>{state}</b><span>{source}{synthetic}</span>{details}</div>')
 
 
 STYLE = """<style>

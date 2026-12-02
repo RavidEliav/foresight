@@ -112,7 +112,7 @@ def stream(frame: pd.DataFrame, sensor: str, outcomes: dict) -> None:
             customdata=[values.index[i] for i in idx],
             hovertemplate="%{customdata}<br>%{y:.4g}<extra>" + name + "</extra>"))
     fig.update_layout(xaxis={"title": "runs, oldest to newest"}, yaxis={"title": sensor})
-    charts.show(fig, key="data-stream", height=charts.ROW_HEIGHT - 70)
+    charts.show(fig, key="data-stream", height=charts.ROW_HEIGHT - 95)
     if not ui.phone():
         st.caption("Band: median ± 3 robust SDs. Outcomes appear after the final test.")
 
@@ -129,7 +129,7 @@ def heatmap(frame: pd.DataFrame, usable: list[str]) -> None:
         hovertemplate="%{y} · %{x}<br>z %{z:.1f}<extra></extra>"))
     fig.update_layout(xaxis={"showticklabels": False, "title": f"{len(usable)} sensors"},
                       yaxis={"title": "", "tickfont": {"size": 9}, "autorange": "reversed"})
-    charts.show(fig, key="data-heat", height=charts.ROW_HEIGHT - 70)
+    charts.show(fig, key="data-heat", height=charts.ROW_HEIGHT - 95)
     if not ui.phone():
         st.caption("Distance from each sensor's median, in robust SDs.")
 

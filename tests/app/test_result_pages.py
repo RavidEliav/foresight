@@ -233,6 +233,7 @@ def _ask_page(run_dir: Path, role: str = "developer") -> AppTest:
         from foresight.settings import load_settings
 
         st.session_state["viewer"] = Viewer(email="ada@example.com", name="Ada", role=role)
+        st.session_state.setdefault("chat_scope", "This review")  # Phase 10 opens on the line
         ask_page.render(Path(run_dir), load_settings())
 
     return AppTest.from_function(page, args=(str(run_dir), role), default_timeout=60).run()
@@ -263,7 +264,7 @@ def test_ask_page_answers_with_citations_and_logs_who_asked(run_dir):
     assert answers[-1].markdown[0].value == "Not found in this run's artifacts."
 
     # All runs: no Supabase in tests, so the run folders' indexes (here the reference run)
-    at.segmented_control(key="chat_scope").set_value("All runs").run()
+    at.segmented_control(key="chat_scope").set_value("All reviews").run()
     assert not [m for m in at.chat_message if m.name == "assistant"]  # its own history
     at.chat_input[0].set_value("What is the model's test PR-AUC?").run()
     assert not at.exception
@@ -278,9 +279,16 @@ def test_ask_page_answers_with_citations_and_logs_who_asked(run_dir):
                                      "answer": "An answer.", "refused": False, "sources": [],
                                      "time": "2026-11-18T10:00:00+00:00"}
     at.run()
-    assert at.segmented_control(key="chat_scope").value == "This run"
+    assert at.segmented_control(key="chat_scope").value == "This review"
     assert any(m.markdown[0].value == "Opened from history?" for m in at.chat_message
                if m.name == "user")
+
+    # Phase 10: the line now, from its current numbers (no line in the tests: a refusal)
+    at.segmented_control(key="chat_scope").set_value("The line now").run()
+    at.chat_input[0].set_value("How many failures were caught this hour?").run()
+    assert not at.exception
+    answer = [m for m in at.chat_message if m.name == "assistant"][-1]
+    assert answer.markdown[0].value == "Not found in the live line's numbers."
 
 
 def test_viewable_runs_are_successful_runs_then_the_reference(tmp_path, run_dir):

@@ -34,7 +34,7 @@ def _open_signed_out(page: Page, url: str) -> None:
     """The sign-in screen of an app with sign-in; skips for an app without (local, CI)."""
     page.goto(url)
     sign_in = page.get_by_role("button", name="Continue with Google")
-    expect(sign_in.or_(page.get_by_role("heading", name="Home"))).to_be_visible(
+    expect(sign_in.or_(page.get_by_role("heading", name="Line"))).to_be_visible(
         timeout=60_000)
     if not sign_in.is_visible():
         pytest.skip("this app has no sign-in configured (a local checkout)")
@@ -80,26 +80,41 @@ def test_e1_app_loads_and_shows_environment(app_page: Page, expected_env):
         expect(badge).to_contain_text(f"Environment: {expected_env}")
 
 
-def test_e2_every_result_page_shows_its_content(app_page: Page):
-    _show_reference_run(app_page)
-    _goto(app_page, "Data quality")
-    expect(app_page.get_by_text("Data Contract validation")).to_be_visible()
-    expect(app_page.get_by_test_id("stMetric").filter(has_text="Failing runs")).to_be_visible()
+def test_e2_the_live_pages_show_the_line(app_page: Page):
+    """Phase 10: the worker runs beside the app (in CI at 20x speed): the line moves, its data
+    streams and the model page follows it."""
+    page = app_page
+    expect(page.get_by_test_id("stMetric").filter(has_text="Runs finished")).to_be_visible(
+        timeout=60_000)
+    expect(page.get_by_text("Real SECOM runs").first).to_be_visible()
+    expect(page.locator(".st-key-card-line-main-0 .js-plotly-plot")).to_be_visible(
+        timeout=30_000)
+    expect(page.locator(".fs-legend").first).to_be_visible()  # every color and mark named
 
-    _goto(app_page, "Data insights")
-    expect(app_page.get_by_test_id("stPlotlyChart").first).to_be_visible(timeout=30_000)
-    expect(app_page.get_by_text("Insights from the AI data analyst")).to_be_visible()
-    expect(app_page.get_by_test_id("stMetric").filter(has_text="Fail rate")).to_be_visible()
+    _goto(page, "Data")
+    expect(page.get_by_text("Sensor stream").first).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("Sensors most often outside their usual range")).to_be_visible()
+    expect(page.get_by_test_id("stMetric").filter(has_text="Missing values")).to_be_visible()
+    page.get_by_role("radio", name="Step 4").click()  # one step's sensors
+    # early in a session no run may have reached step 4 yet: the page says so
+    expect(page.get_by_text("Sensors most often outside their usual range").or_(
+        page.get_by_text("No measurements here yet"))).to_be_visible(timeout=30_000)
 
-    _goto(app_page, "Model")
-    _open_extended(app_page, "Model comparison")  # Extended data: closed until pressed
-    expect(app_page.get_by_role("heading", name="Model comparison")).to_be_visible()
-    expect(app_page.get_by_test_id("stMetric").filter(has_text="PR-AUC")).to_be_visible()
-    expect(app_page.get_by_test_id("stMetric").filter(has_text="Fail recall")).to_be_visible()
-    # the comparison has long descriptions: a wrapped table, every column shown (Phase 8.7)
-    expect(app_page.get_by_test_id("stTable").first).to_contain_text("baseline_always_pass")
-    expect(app_page.get_by_text("Model card", exact=False).first).to_be_visible()
-    expect(app_page.get_by_test_id("stException")).to_have_count(0)
+    _goto(page, "Model")
+    trained = page.get_by_test_id("stMetric").filter(has_text="Live PR-AUC")
+    waiting = page.get_by_text("The first model is trained after")
+    expect(trained.or_(waiting).first).to_be_visible(timeout=60_000)
+    expect(page.get_by_test_id("stException")).to_have_count(0)
+
+
+def test_e8_the_line_moves_and_learns(app_page: Page):
+    """Runs finish their final test as the line goes on (the worker writes, the page reads)."""
+    page = app_page
+    on_line = page.get_by_test_id("stMetric").filter(has_text="Runs finished")
+    expect(on_line).to_be_visible(timeout=60_000)
+    feed = page.locator(".fs-feed")
+    expect(feed).to_be_visible(timeout=180_000)  # alarms, failures or reviews appear
+    expect(page.get_by_test_id("stException")).to_have_count(0)
 
 
 def _open_extended(page: Page, tab: str) -> None:
@@ -109,8 +124,8 @@ def _open_extended(page: Page, tab: str) -> None:
 
 
 def test_e3_report_labels_facts_and_hypotheses_and_downloads(app_page: Page):
+    _goto(app_page, "Findings")  # Phase 10: the analysis picker is on Findings and Ask
     _show_reference_run(app_page)
-    _goto(app_page, "Findings")
     expect(app_page.get_by_test_id("stMetric").filter(has_text="Failing runs caught")
            ).to_be_visible()
     expect(app_page.get_by_text("Key findings").last).to_be_visible()  # the first tab
@@ -137,21 +152,6 @@ def test_e3_report_labels_facts_and_hypotheses_and_downloads(app_page: Page):
     assert Path(report.value.path()).read_bytes().startswith(b"%PDF")
 
 
-def test_e8_line_replay_plays_the_reference_test_period(app_page: Page):  # needs sign-in: CI
-    _show_reference_run(app_page)
-    _goto(app_page, "Line replay")
-    replayed = app_page.get_by_test_id("stMetric").filter(has_text="Runs replayed")
-    expect(replayed).to_contain_text("0 of 392")
-    app_page.get_by_role("button", name="Play", exact=True).click()
-    expect(replayed).not_to_contain_text("0 of 392", timeout=15_000)  # the line is moving
-    app_page.get_by_role("button", name="End", exact=True).click()
-    expect(replayed).to_contain_text("392 of 392", timeout=15_000)
-    expect(app_page.get_by_test_id("stMetric").filter(has_text="Failing runs caught")
-           ).to_contain_text("5 of 24")
-    expect(app_page.get_by_text("Simulated die yield")).to_be_visible()  # the note: a tooltip
-    expect(app_page.get_by_test_id("stException")).to_have_count(0)
-
-
 # Phase 8.7: the main part of every page (above Extended data and technical details) fits the
 # browser window of a laptop (1920x1080 at 125%: about 1536x730). A phone's browser gets the
 # phone view (one card with tabs, lower charts), and the whole page fits an iPhone's Safari
@@ -170,10 +170,8 @@ FIT = r"""() => {
 }"""
 PHONE_AGENT = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
                "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
-PATHS = {"Home": "", "New analysis": "new", "Data quality": "data-quality", "Data insights": "eda",
-         "Model": "model", "Findings": "report", "Line replay": "replay",
-         "Trends": "trends", "Ask Foresight": "ask", "My activity": "activity",
-         "Users & access": "users"}
+PATHS = {"Line": "", "Data": "data", "Model": "model", "Findings": "report",
+         "Ask Foresight": "ask", "My activity": "activity", "Admin": "admin"}
 
 
 @pytest.mark.parametrize(("width", "height"), [(1536, 730), (390, 664)])
@@ -195,10 +193,21 @@ def test_e9_every_page_fits_one_screen(browser, app_url, width, height):
             too_tall[title] = round(measured)
     assert not too_tall, f"taller than the screen at {width}x{height}: {too_tall}"
     if phone:  # the "Hi, name" menu opens with a tap (Streamlit's header lay over it)
-        page.get_by_test_id("stPopover").get_by_role("button").tap()
+        page.get_by_test_id("stPopover").get_by_role("button", name="Hi,").tap()
         expect(page.get_by_text("My activity").last).to_be_visible(timeout=10_000)
     context.close()
 
+
+SCOPE_PROMPTS = {"The line now": "Ask about the line now", "This review": "Ask about this review",
+                 "All reviews": "Ask about all reviews"}
+
+
+def _scope(page: Page, name: str) -> None:
+    """Pick Ask Foresight's scope and wait until the question bar is the new scope's (a
+    question typed while the page redraws is lost)."""
+    page.get_by_role("radio", name=name).click()
+    expect(page.get_by_placeholder(SCOPE_PROMPTS[name])).to_be_visible(timeout=30_000)
+    expect(page.get_by_test_id("stStatusWidget")).to_have_count(0, timeout=60_000)
 
 
 def test_e7_ask_foresight_cites_sources_and_refuses_off_topic(app_page: Page, e2e_runs):
@@ -206,6 +215,8 @@ def test_e7_ask_foresight_cites_sources_and_refuses_off_topic(app_page: Page, e2
     _goto(page, "Ask Foresight")
     chat = page.get_by_test_id("stChatInputTextArea")
     expect(chat).to_be_visible(timeout=30_000)
+    # Phase 10: the page opens on the line now; first the selected analysis (a review)
+    _scope(page, "This review")
 
     chat.fill("Which sensors differ between failing and passing runs?")
     chat.press("Enter")
@@ -218,7 +229,23 @@ def test_e7_ask_foresight_cites_sources_and_refuses_off_topic(app_page: Page, e2
     chat.press("Enter")
     expect(page.get_by_test_id("stChatMessage").filter(
         has_text="Not found in this run's artifacts.")).to_be_visible(timeout=120_000)
+
+    # the line now: answered from its current numbers, with a citation
+    _scope(page, "The line now")
+    chat.fill("How many runs have finished so far?")
+    chat.press("Enter")
+    expect(page.get_by_test_id("stChatMessage").filter(
+        has=page.locator(".stMarkdownBadge")).first).to_be_visible(timeout=120_000)
     expect(page.get_by_test_id("stException")).to_have_count(0)
+
+
+def _new_analysis(page: Page) -> None:
+    """Phase 10: the analysis on demand is a developer's page at /new, in no menu (the line's
+    reviews run by themselves)."""
+    page.goto(page.url.split("?")[0].rstrip("/") + "/new")  # the app opens on its root
+    expect(page.get_by_role("heading", name="New analysis", level=1)).to_be_visible(
+        timeout=60_000)
+    expect(page.get_by_role("button", name="Run analysis")).to_be_visible(timeout=30_000)
 
 
 def _broken_csv(path) -> None:
@@ -236,7 +263,7 @@ def _broken_csv(path) -> None:
 def test_e5_broken_upload_is_stopped_by_the_contract_gate(app_page: Page, tmp_path, e2e_runs):
     upload = tmp_path / "broken.csv"
     _broken_csv(upload)
-    _goto(app_page, "New analysis")  # the app opens on Home (Phase 8.10)
+    _new_analysis(app_page)
     app_page.get_by_text("Upload a CSV").click()
     app_page.get_by_test_id("stFileUploaderDropzoneInput").set_input_files(str(upload))
     expect(app_page.get_by_test_id("stFileChipName").filter(has_text="broken.csv")  # the chip
@@ -261,7 +288,7 @@ def test_e5_broken_upload_is_stopped_by_the_contract_gate(app_page: Page, tmp_pa
 
 def test_e6_full_run_shows_progress_then_the_new_report(app_page: Page, e2e_runs):
     page = app_page
-    _goto(page, "New analysis")
+    _new_analysis(page)
     page.get_by_role("button", name="Run analysis").click()
 
     expect(page.get_by_text("AI data analyst")).to_be_visible(timeout=60_000)
@@ -270,9 +297,8 @@ def test_e6_full_run_shows_progress_then_the_new_report(app_page: Page, e2e_runs
     for crew in ("AI data analyst", "AI data scientist", "AI investigator", "AI report writer"):
         expect(page.get_by_text(crew)).to_be_visible()
 
-    page.get_by_role("link", name="See the results, starting with Data quality").click()
-    expect(page.get_by_role("heading", name="Data quality", level=1)).to_be_visible()
-    _goto(page, "Findings")
+    page.get_by_role("link", name="See the results in Findings").click()
+    expect(page.get_by_role("heading", name="Findings", level=1)).to_be_visible()
     caption = page.get_by_test_id("stMain").get_by_test_id("stCaptionContainer").first
     expect(caption).to_contain_text("Analysis ")  # the new analysis, by its number
     expect(caption).not_to_contain_text("Reference")

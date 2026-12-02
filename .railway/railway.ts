@@ -5,8 +5,11 @@
 // Secrets are set in Railway and kept here with preserve().
 import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
 
+// Phase 10: the live line's worker runs beside the app in the same service (it shares the runs
+// volume and the variables) and is restarted if it stops; the app is the main process.
 const START =
-  "streamlit run app/streamlit_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true";
+  "sh -c '(while true; do PYTHONPATH=src python -m foresight.live.worker; sleep 5; done) & " +
+  "exec streamlit run app/streamlit_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true'";
 
 export default defineRailway((ctx) => {
   const branch = ctx.environment === "main" ? "main" : "dev";

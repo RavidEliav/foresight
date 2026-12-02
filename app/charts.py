@@ -33,7 +33,9 @@ PHONE_HEIGHT = 210  # the tallest chart on a phone, so a page fits its screen
 THREE_D = {"scatter3d", "mesh3d", "surface"}
 
 
-def show(fig: go.Figure, key: str, height: int = 380) -> None:
+def show(fig: go.Figure, key: str, height: int = 380, select: bool = False):
+    """A chart in the app's look. ``select``: a click picks a point; returns the selection
+    (a phone's still chart has none)."""
     from app import ui
 
     config = {"displaylogo": False, "scrollZoom": True,
@@ -46,7 +48,11 @@ def show(fig: go.Figure, key: str, height: int = 380) -> None:
         if not any(trace.type in THREE_D for trace in fig.data):
             config["staticPlot"] = True
     fig.update_layout(template="foresight", height=height)
+    if select and not config.get("staticPlot"):
+        return st.plotly_chart(fig, key=key, config=config, on_select="rerun",
+                               selection_mode="points")
     st.plotly_chart(fig, key=key, config=config)
+    return None
 
 
 def read_csv(run_dir: Path, name: str,
@@ -101,16 +107,19 @@ def _focus(values: pd.Series) -> tuple[list[float], int]:
     return [low - pad, high + pad], int(((values < low - pad) | (values > high + pad)).sum())
 
 
-def run_map(run_dir: Path, three_d: bool = False) -> None:
+def run_map(run_dir: Path, three_d: bool = False, split: bool = True) -> None:
     """Runs placed by their first principal components of the sensor profile: training runs
-    as faint dots, test-period runs coloured by outcome."""
+    as faint dots, test-period runs coloured by outcome (``split`` False, for a line review:
+    every run by its outcome)."""
     columns = ("run_id", "label", "split", "pc1", "pc2", "pc3")
     frame = read_csv(run_dir, "run_embeddings.csv", columns)
     if frame is None:
         return
     groups = [(frame.split == "train", "training runs", SLATE, 4, 0.35),
               ((frame.split == "test") & (frame.label == 0), "test: passing", CYAN, 5, 0.8),
-              ((frame.split == "test") & (frame.label == 1), "test: failing", AMBER, 8, 1.0)]
+              ((frame.split == "test") & (frame.label == 1), "test: failing", AMBER, 8, 1.0)] \
+        if split else [(frame.label == 0, "passed", CYAN, 5, 0.6),
+                       (frame.label == 1, "failed", AMBER, 8, 1.0)]
     hover = "Run %{customdata[0]}<extra></extra>"
     ranges = {axis: _focus(frame[axis]) for axis in ("pc1", "pc2", "pc3")}
     shown = ("pc1", "pc2", "pc3") if three_d else ("pc1", "pc2")
@@ -124,7 +133,7 @@ def run_map(run_dir: Path, three_d: bool = False) -> None:
                                       hovertemplate=hover)
                          for m, name, color, size, alpha in groups])
         axis = {"backgroundcolor": "rgba(0,0,0,0)", "gridcolor": GRID, "showbackground": False}
-        fig.update_layout(scene={f"{k}axis": {**axis, "title": pc.upper(),
+        fig.update_layout(scene={f"{k}axis": {**axis, "title": f"pattern {pc[-1]}",
                                               "range": ranges[pc][0]}
                                  for k, pc in zip("xyz", shown, strict=True)})
         show(fig, "run-map-3d")
@@ -132,8 +141,8 @@ def run_map(run_dir: Path, three_d: bool = False) -> None:
         fig = go.Figure([_runs(frame, m, name, color, size, hover, ["run_id"], alpha,
                                x="pc1", y="pc2")
                          for m, name, color, size, alpha in groups])
-        fig.update_layout(xaxis={"title": "PC1", "range": ranges["pc1"][0]},
-                          yaxis={"title": "PC2", "range": ranges["pc2"][0]})
+        fig.update_layout(xaxis={"title": "main pattern 1 (PC1)", "range": ranges["pc1"][0]},
+                          yaxis={"title": "main pattern 2 (PC2)", "range": ranges["pc2"][0]})
         show(fig, "run-map")
     if outside:
         st.caption(f"{outside} unusual runs lie outside this view; "

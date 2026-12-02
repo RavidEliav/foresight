@@ -48,6 +48,12 @@ def is_upload(run_dir: Path) -> bool:
     return _dataset(run_dir).startswith("Uploaded")
 
 
+def is_line_review(run_dir: Path) -> bool:
+    """Phase 10: the agents' analysis of a live line review ("Line review 12 · runs S0400 to
+    S0999")."""
+    return _dataset(run_dir).startswith("Line review")
+
+
 def is_scenario(run_dir: Path) -> bool:
     """A synthetic Scenario Lab run (training period changed; test period original SECOM)."""
     return _dataset(run_dir).startswith("Scenario")
@@ -69,7 +75,9 @@ def analysis_name(run_dir: Path) -> str:
 
 
 def data_kind(run_dir: Path) -> str:
-    """The data in one word: SECOM, Upload or Scenario."""
+    """The data in one word: SECOM, Upload, Scenario or Line review."""
+    if is_line_review(run_dir):
+        return "Line review"
     return "Upload" if is_upload(run_dir) else "Scenario" if is_scenario(run_dir) else "SECOM"
 
 
@@ -79,6 +87,8 @@ def describe_run(run_dir: Path) -> str:
         return "Reference analysis · SECOM"
     started = run_started(run_dir)
     when = f" · {local_time(started, '%d %b, %H:%M')}" if started else ""
+    if is_line_review(run_dir):  # "Line review 12 · runs S0400 to S0999 · 2 Dec, 12:01"
+        return f"{_dataset(run_dir)}{when}"
     return f"{analysis_name(run_dir)} · {data_kind(run_dir)}{when}"
 
 

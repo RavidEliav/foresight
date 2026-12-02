@@ -103,16 +103,26 @@ def owns(progress: RunProgress | None, user: str) -> bool:
                                        or progress.stopped_by == user))
 
 
+LINE = "the line"  # Phase 10: who starts the agents' analysis of a line review (the worker)
+
+
+def shared(progress: RunProgress | None) -> bool:
+    """A line review's analysis: everyone who can see the line sees it."""
+    return bool(progress and progress.started_by == LINE)
+
+
 def viewable_runs(settings: Settings, user: str | None = None) -> list[Path]:
     """Successful runs, newest first, then the committed reference run. With ``user`` (a
-    signed-in user, not a developer): only that person's runs, then the reference run."""
+    signed-in user, not a developer): only that person's runs and the line's reviews, then the
+    reference run."""
     folder = runs_folder(settings)
     found = []
     if folder.exists():
         for path in sorted(folder.iterdir(), reverse=True):
             manifest = read_json(path, MANIFEST) if path.is_dir() else None
             if manifest and manifest.get("status") == "success" and (
-                    user is None or owns(load_progress(path), user)):
+                    user is None or owns(progress := load_progress(path), user)
+                    or shared(progress)):
                 found.append(path)
     reference = settings.resolve(settings.paths.reference_run_dir)
     if exists(reference, MANIFEST):
@@ -127,7 +137,7 @@ def visible_run_ids(settings: Settings, user: str | None) -> list[str] | None:
         return None
     reference = settings.resolve(settings.paths.reference_run_dir)
     manifest = read_json(reference, MANIFEST) if exists(reference, MANIFEST) else None
-    return [p.run_id for p in runs_of(settings, user)] + (
+    return [p.run_id for p in all_runs(settings) if owns(p, user) or shared(p)] + (
         [manifest.get("run_id") or reference.name] if manifest else [])
 
 
@@ -379,6 +389,24 @@ def ask_all(question: str, settings: Settings, user: str = "",
 
 
 ALL_RUNS = "all_runs"  # chat log name of questions about all runs
+LIVE_LINE = "live_line"  # Phase 10: chat log name of questions about the live line now
+
+
+def ask_live(question: str, settings: Settings, user: str = "") -> dict:
+    """Answer and log a question about the live line now, from its current numbers."""
+    from app.runs import local_zone
+    from foresight.live import store as live
+    from foresight.live.facts import line_facts
+    from foresight.rag.chat import REFUSAL_LIVE, ChatAnswer, ask_live, log_answer
+
+    facts = line_facts(live.address(settings), settings.environment, local_zone())
+    if facts is None:
+        result = ChatAnswer(question=question, answer=REFUSAL_LIVE, refused=True,
+                            reason="the line hasn't started yet")
+    else:
+        result = ask_live(question, facts, settings)
+    log_answer(settings, Path(LIVE_LINE), result, user)
+    return result.model_dump()
 
 
 def recent_questions(settings: Settings, run_dir: Path, user: str | None = None,
@@ -386,7 +414,9 @@ def recent_questions(settings: Settings, run_dir: Path, user: str | None = None,
     """The latest questions about the run and about all runs, newest first."""
     from foresight.rag.chat import recent_questions as recent
 
-    found = recent(settings, run_dir, limit, user) + recent(settings, Path(ALL_RUNS), limit, user)
+    found = recent(settings, run_dir, limit, user) + recent(settings, Path(ALL_RUNS), limit,
+                                                            user) \
+        + recent(settings, Path(LIVE_LINE), limit, user)
     return sorted(found, key=lambda r: r.get("time", ""), reverse=True)[:limit]
 
 

@@ -15,6 +15,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from foresight.live import store_local
+from foresight.live.process import N_STEPS
 from foresight.registry.db import connect
 
 
@@ -124,16 +125,20 @@ def write_tick(url: str, session_id: int, line_minutes: float, runs: list[dict],
         if runs:
             cur.executemany(
                 "insert into foresight.live_runs (session_id, run_key, source_index, origin_time,"
-                " started_at, step, status, risk, risks, version, alarm_step, fail, data_flags)"
-                " values (%s, %s, %s, %s, coalesce(%s, now()), %s, %s, %s, %s, %s, %s, %s, %s) "
+                " started_at, step, status, risk, risks, version, alarm_step, fail, data_flags,"
+                " started_line, step_line, finished_line) values (%s, %s, %s, %s, "
+                "coalesce(%s, now()), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "on conflict (session_id, run_key) do update set step = excluded.step, "
                 "status = excluded.status, risk = excluded.risk, risks = excluded.risks, "
                 "version = excluded.version, alarm_step = excluded.alarm_step, "
-                "fail = excluded.fail, data_flags = excluded.data_flags, updated_at = now()",
+                "fail = excluded.fail, data_flags = excluded.data_flags, "
+                "step_line = excluded.step_line, finished_line = excluded.finished_line, "
+                "updated_at = now()",
                 [[session_id, r["key"], r["index"], r.get("origin_time"), r.get("started_at"),
                   r["step"], r["status"], r.get("risk"), _json(r.get("risks", {})),
                   r.get("version"), r.get("alarm_step"), r.get("fail"),
-                  _json(r.get("data_flags", []))] for r in runs])
+                  _json(r.get("data_flags", [])), r.get("started_line"), r.get("step_line"),
+                  r.get("finished_line")] for r in runs])
         if measurements:
             cur.executemany(
                 "insert into foresight.live_measurements (session_id, run_key, step, "
@@ -213,6 +218,73 @@ def measurements(url: str, session_id: int, step: int, limit: int = 200) -> list
     return _rows(url, "select run_key, measured_at, sensor_values from "
                       "foresight.live_measurements where session_id = %s and step = %s "
                       "order by measured_at desc limit %s", [session_id, step, limit])
+
+
+STATS_HOURS = """select floor(coalesce(finished_line, 0) / 60)::int as hour, count(*) as finished,
+  count(*) filter (where fail) as failed,
+  count(*) filter (where fail and alarm_step is not null) as caught,
+  count(*) filter (where not fail and alarm_step is not null) as false_alarms,
+  count(*) filter (where jsonb_array_length(data_flags) > 0) as data_alarm_runs,
+  max(version) as version
+from foresight.live_runs where session_id = %s and status = 'done' group by 1 order by 1"""
+STATS_STARTED = """select floor(coalesce(started_line, 0) / 60)::int as hour, count(*) as started
+from foresight.live_runs where session_id = %s group by 1"""
+STATS_CAUGHT = """select alarm_step, count(*) as n from foresight.live_runs
+where session_id = %s and status = 'done' and fail group by 1"""
+STATS_ALL = """select count(*) as measured,
+  count(*) filter (where jsonb_array_length(data_flags) > 0) as data_alarm_runs
+from foresight.live_runs where session_id = %s"""
+
+
+@_either
+def stats(url: str, session_id: int) -> dict:
+    """The session's counts, in total and per line hour (see ``line_stats``)."""
+    return line_stats(*(_rows(url, sql, [session_id]) for sql in
+                        (STATS_HOURS, STATS_STARTED, STATS_CAUGHT, STATS_ALL)))
+
+
+def line_stats(hours: list[dict], started: list[dict], caught: list[dict],
+               everything: list[dict]) -> dict:
+    """Per line hour: runs started and finished, failed, caught early (alarmed before the final
+    test), missed, false alarms and runs with a data alarm; the totals; and how many failures
+    each step had caught by then (cumulative)."""
+    begun = {int(r["hour"]): int(r["started"]) for r in started}
+    rows = []
+    for h in sorted({*begun, *(int(r["hour"]) for r in hours)}):
+        r = next((x for x in hours if int(x["hour"]) == h), {})
+        failed, caught_n = int(r.get("failed") or 0), int(r.get("caught") or 0)
+        rows.append({"hour": h, "started": begun.get(h, 0), "finished": int(r.get("finished") or 0),
+                     "failed": failed, "caught": caught_n, "missed": failed - caught_n,
+                     "false_alarms": int(r.get("false_alarms") or 0),
+                     "data_alarm_runs": int(r.get("data_alarm_runs") or 0),
+                     "version": r.get("version")})
+    total = {k: sum(r[k] for r in rows) for k in ("started", "finished", "failed", "caught",
+                                                   "missed", "false_alarms", "data_alarm_runs")}
+    first = {int(r["alarm_step"]): int(r["n"]) for r in caught if r["alarm_step"] is not None}
+    total["caught_by_step"] = {s: sum(n for k, n in first.items() if k <= s) for s in
+                               range(1, N_STEPS + 1)}
+    every = everything[0] if everything else {}
+    total["measured"] = int(every.get("measured") or 0)
+    total["data_alarm_runs_all"] = int(every.get("data_alarm_runs") or 0)
+    return {"hours": rows, "total": total}
+
+
+@_either
+def review_of_analysis(url: str, run_id: str) -> dict | None:
+    """The line review whose agents' analysis is ``run_id``, if it is one."""
+    rows = _rows(url, "select * from foresight.live_reviews where report = %s", [run_id])
+    return rows[0] if rows else None
+
+
+@_either
+def finished_between(url: str, session_id: int, first: str, last: str) -> list[dict]:
+    """The finished runs from ``first`` to ``last`` in the order they finished."""
+    return _rows(url, "with b as (select min(updated_at) lo, max(updated_at) hi from "
+                      "foresight.live_runs where session_id = %s and run_key in (%s, %s)) "
+                      "select r.* from foresight.live_runs r, b where r.session_id = %s and "
+                      "r.status = 'done' and r.updated_at between b.lo and b.hi "
+                      "order by r.finished_line nulls first, r.updated_at",
+                 [session_id, first, last, session_id])
 
 
 def as_json(value) -> str:

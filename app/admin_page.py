@@ -17,7 +17,7 @@ def render(settings: Settings, viewer, analyses=None) -> None:
     live_view.style()
     ui.page_header("Admin")
     names = ["Line controls", "Run an analysis", "Users & access", "Activity"]
-    opened = st.session_state.pop("admin_tab", None)  # from the Line page's button
+    opened = st.session_state.pop("admin_tab", None)  # a tab another page asked for
     line, run, users, activity = st.tabs(names, default=opened if opened in names else None)
     with line:
         controls(settings)
@@ -78,18 +78,38 @@ def controls(settings: Settings) -> None:
             _ask(url, sid, {"action": "reset", "source": source})
     st.caption("At ×1 a run arrives about once a minute and a full pass of SECOM's 1,567 runs "
                "takes about 26 hours. The line keeps running when nobody is connected.")
-    ui.section_label("Sessions")
+    ui.section_label("Extended data")
+    ui.label("Sessions")
+    st.caption("A session is one pass of runs through the line, with its own models. A new one "
+               "starts when the worker first starts, when you reset the line, and by itself "
+               "when SECOM's 1,567 real runs are all through (the line goes on with SYNTHETIC "
+               "runs). A worker restart continues the same session.")
+    found = store.sessions(url, settings.environment)
     rows = []
-    for s in store.sessions(url, settings.environment):
-        m = (s.get("summary") or {}).get("metrics") or {}
-        rows.append({"Session": s["session_id"], "Source": live_view.SOURCE_NAMES.get(
-            s["source"], s["source"]), "Status": s["status"],
+    for s in found:
+        total = live_view.stats(url, s["session_id"])["total"]
+        summary = s.get("summary") or {}
+        rows.append({
+            "Session": s["session_id"],
+            "Source": live_view.SOURCE_NAMES.get(s["source"], s["source"]),
+            "Status": s["status"],
             "Started": pd.to_datetime(s["started_at"]).strftime("%d %b %H:%M"),
-            "Runs finished": (s.get("summary") or {}).get("finished"),
-            "Model": (s.get("summary") or {}).get("version"),
-            "Recall": live_view.pct(m.get("recall")),
-            "Alarms": live_view.pct(m.get("alarm_rate"))})
+            "Ended": "" if not s.get("finished_at") else
+            pd.to_datetime(s["finished_at"]).strftime("%d %b %H:%M"),
+            "Line time": live_view.clock(s.get("line_minutes")),
+            "Runs started": total["started"], "Finished": total["finished"],
+            "Failed": total["failed"], "Caught early": total["caught"],
+            "Recall": live_view.pct(total["caught"] / total["failed"]) if total["failed"]
+            else "–",
+            "False alarms": total["false_alarms"],
+            "Model": f"v{summary.get('version')}" if summary.get("version") else "limits"})
     ui.table(pd.DataFrame(rows), max_rows=10)
+    if found:
+        from app import line_page
+
+        pick = st.selectbox("A session's line statistics", [s["session_id"] for s in found],
+                            format_func=lambda i: f"Session {i}", key="admin-session")
+        ui.table(line_page.stats_table(live_view.stats(url, pick), hours=None), max_rows=12)
 
 
 def _ask(url: str, session_id: int, control: dict) -> None:

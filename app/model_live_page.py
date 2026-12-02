@@ -24,6 +24,7 @@ def render(settings: Settings) -> None:
     st.html(live_view.status_line(session))
     summary = session.get("summary") or {}
     reviews = [r["record"] for r in live_view.reviews(url, session["session_id"])]
+    stats = live_view.stats(url, session["session_id"])
     tiles(summary, reviews)
     if not reviews:
         st.info(f"The first model is trained after {summary.get('next_review_in', 100)} more "
@@ -32,7 +33,7 @@ def render(settings: Settings) -> None:
         return
     groups = [[("Live results over time", lambda: over_time(reviews), "Over time"),
                ("Challenger vs live", lambda: duel(reviews), "Reviews")],
-              [("Caught by step", lambda: by_step(summary), "By step"),
+              [("Failures caught by each step", lambda: by_step(stats), "By step"),
                ("Top sensors", lambda: top_sensors(reviews[-1]), "Sensors")]]
     if ui.phone():  # one card with tabs (the model per step is one of them)
         ui.cards([*groups, [("The current model", lambda: current(reviews), "Model")]],
@@ -40,7 +41,7 @@ def render(settings: Settings) -> None:
         return
     ui.cards(groups, key="model-live", widths=[3, 2])
     ui.section_label("Extended data")
-    ui.label("The current model, step by step")
+    ui.label("The current model, step by step, and the candidates it was chosen from")
     current(reviews)
 
 
@@ -107,18 +108,27 @@ def duel(reviews: list[dict]) -> None:
     st.caption("Green: promoted. Red: kept the live model. Both scored on the same latest runs.")
 
 
-def by_step(summary: dict) -> None:
-    m = summary.get("metrics") or {}
-    caught = m.get("caught_by_step") or {}
-    fails = m.get("fails") or 0
+def by_step(stats: dict) -> None:
+    total = stats["total"]
+    fails = total["failed"]
+    if not fails:
+        st.caption("No run has failed its final test yet.")
+        return
+    caught = total["caught_by_step"]
     steps = list(range(1, N_STEPS + 1))
-    values = [caught.get(str(s), caught.get(s, 0)) for s in steps]
-    fig = go.Figure(go.Bar(x=[f"Step {s}" for s in steps], y=values, marker_color=charts.CYAN,
-                           text=values, textposition="outside",
-                           hovertemplate="%{y} failures caught by %{x}<extra></extra>"))
-    fig.update_layout(yaxis={"title": f"failures caught (of {fails})", "rangemode": "tozero"})
+    counts = [caught.get(s, caught.get(str(s), 0)) for s in steps]
+    shares = [n / fails for n in counts]
+    fig = go.Figure(go.Bar(
+        x=[f"by step {s}" for s in steps], y=shares, marker_color=charts.CYAN,
+        text=[f"{v:.0%}" for v in shares], textposition="outside", customdata=counts,
+        hovertemplate="%{customdata} of " + str(fails) + " failures caught %{x}"
+                      "<extra></extra>"))
+    fig.update_layout(yaxis={"title": f"of all {fails} failures", "tickformat": ".0%",
+                             "range": [0, max(max(shares) * 1.25, 0.1)]})
     charts.show(fig, key="model-by-step", height=charts.ROW_HEIGHT - 50)
-    st.caption("Cumulative: a failure caught at step 2 counts from step 2 on.")
+    st.caption(f"The whole session ({total['finished']:,} finished runs): the share of failing "
+               "runs that had alarmed by each step. It only grows: a failure caught at step 2 "
+               "counts from step 2 on.")
 
 
 def top_sensors(review: dict) -> None:
@@ -141,15 +151,27 @@ def current(reviews: list[dict]) -> None:
     families, windows = last.get("families") or {}, last.get("windows") or {}
     cv, features = last.get("cv_pr_auc") or {}, last.get("features") or {}
     thresholds = last.get("thresholds") or {}
+    tried = last.get("candidates") or {}
     rows = []
     for s in range(1, N_STEPS + 1):
         key = str(s)
         family = families.get(key, families.get(s))
         window = windows.get(key, windows.get(s))
-        rows.append({"Step": s,
-                     "Model": FAMILY_NAMES.get(family, family),
-                     "Trained on": "all finished runs" if not window else f"latest {window}",
-                     "Sensors used": features.get(key, features.get(s)),
-                     "CV PR-AUC": cv.get(key, cv.get(s)),
-                     "Alarm threshold": thresholds.get(key, thresholds.get(s))})
+        row = {"Step": s,
+               "Model": FAMILY_NAMES.get(family, family),
+               "Trained on": "all finished runs" if not window else f"latest {window}",
+               "Sensors used": features.get(key, features.get(s)),
+               "CV PR-AUC": cv.get(key, cv.get(s)),
+               "Alarm threshold": thresholds.get(key, thresholds.get(s))}
+        for name, score in (tried.get(key) or tried.get(s) or {}).items():
+            fam, win = name.split("|")
+            short = "RF" if fam == "rf_regularized" else "LogReg"
+            row[f"{short} · {'all' if win == 'all' else 'latest ' + win}"] = score
+        rows.append(row)
     ui.table(pd.DataFrame(rows), max_rows=N_STEPS)
+    st.caption("At every review each step tries 4 candidates: a regularized random forest (RF) "
+               "and an L1 logistic regression (LogReg), each trained on all finished runs or "
+               "on the latest 500 (the same runs until 500 have finished). Time-ordered "
+               "cross-validation (PR-AUC, higher is better) "
+               "picks one per step; the new set replaces the live model only if it does at "
+               "least as well on the latest runs.")

@@ -36,9 +36,8 @@ def test_app_loads_with_brand_menu_and_environment_badge():
     assert at.title[0].value == "Admin"
     home = _app(home=True)  # Phase 10: the app opens on the live line
     assert not home.exception and home.title[0].value == "Line"
-    assert home.button(key="home-new").label == "Run an analysis"
-    home.button(key="home-new").click().run()
-    assert home.title[0].value == "Admin"
+    # the agents' analysis on demand is in Admin only (no button on the Line page)
+    assert not [b for b in home.button if b.key == "home-new"]
     assert any("Environment: local" in md.value for md in at.sidebar.markdown)
     brand = at.sidebar.get("html")[0].proto.body
     assert "Semiconductor yield intelligence" in brand and "data:image/svg+xml" in brand

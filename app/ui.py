@@ -398,9 +398,11 @@ def recent_questions(run_dir: Path | None, settings: Settings, ask_page, user: s
     with st.sidebar.container(key="recent"):
         for i, item in enumerate(items):
             every = item.get("run") == store.ALL_RUNS
-            scope = "about all runs, " if every else ""
+            live = item.get("run") == store.LIVE_LINE
+            scope = "about all reviews, " if every else "about the line, " if live else ""
             if st.button(item["question"], key=f"recent-{i}", type="tertiary", width="stretch",
-                         icon=":material/stacks:" if every else None,
+                         icon=":material/stacks:" if every else
+                         ":material/precision_manufacturing:" if live else None,
                          help=f"{item['question']} ({scope}asked {local_time(item['time'])})"):
                 st.session_state["chat_open"] = item
                 st.switch_page(ask_page)

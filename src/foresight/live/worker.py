@@ -158,10 +158,12 @@ class Worker:
                 run = self.runs[event.key] = {
                     "key": event.key, "index": event.index, "step": 0, "status": "running",
                     "started_at": datetime.now(UTC), "risks": {}, "data_flags": [],
-                    "origin_time": spec.origin_time}
+                    "origin_time": spec.origin_time, "started_line": round(event.at, 2),
+                    "step_line": round(event.at, 2)}
             elif event.kind == "step":
                 result = self.learner.on_step(event.key, event.step, event.values)
                 run["step"], run["version"] = event.step, result["version"]
+                run["step_line"] = round(event.at, 2)
                 if result["risk"] is not None:
                     run["risk"] = round(result["risk"], 5)
                     run["risks"][str(event.step)] = run["risk"]
@@ -169,20 +171,24 @@ class Worker:
                     run["alarm_step"] = event.step
                     feed.append({"kind": "alarm", "key": event.key, "detail": {
                         "step": event.step, "risk": run["risk"], "version": result["version"],
-                        "threshold": self.learner.champion.thresholds.get(event.step)}})
+                        "threshold": self.learner.champion.thresholds.get(event.step),
+                        "line": round(event.at, 2)}})
                 limits = None if self.learner.champion is None else \
                     self.learner.champion.steps[event.step].limits
                 flags = check_step(event.step, event.values, limits)
                 if flags:
                     run["data_flags"].extend(flags)
-                    feed.extend({"kind": "data", "key": event.key, "detail": f} for f in flags)
+                    feed.extend({"kind": "data", "key": event.key,
+                                 "detail": {**f, "line": round(event.at, 2)}} for f in flags)
                 measured.append({"key": event.key, "step": event.step, "values": event.values})
             elif event.kind == "finish":
-                run["status"] = "testing"
+                run["status"], run["step_line"] = "testing", round(event.at, 2)
             elif event.kind == "outcome":
                 run["status"], run["fail"] = "done", bool(event.fail)
+                run["finished_line"] = round(event.at, 2)
                 feed.append({"kind": "outcome", "key": event.key, "detail": {
-                    "fail": run["fail"], "alarm_step": run.get("alarm_step")}})
+                    "fail": run["fail"], "alarm_step": run.get("alarm_step"),
+                    "line": round(event.at, 2)}})
                 review = self.learner.on_outcome(event.key, run["fail"])
                 if review:
                     reviews.append(review)
@@ -190,7 +196,7 @@ class Worker:
                         "review": review["review"], "version": review["version"],
                         "promoted": review["promoted"],
                         "challenger": review["challenger_pr_auc"],
-                        "live": review["champion_pr_auc"]}})
+                        "live": review["champion_pr_auc"], "line": round(event.at, 2)}})
             if run is not None:
                 changed[event.key] = run
         summary = self.summary()

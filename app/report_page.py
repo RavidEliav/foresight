@@ -11,7 +11,15 @@ import pandas as pd
 import streamlit as st
 
 from app import charts, store, ui
-from app.runs import cited, download, no_run, read_json, run_line, show_markdown_file
+from app.runs import (
+    cited,
+    download,
+    is_line_review,
+    no_run,
+    read_json,
+    run_line,
+    show_markdown_file,
+)
 from foresight.crews.summary import SUMMARY_FILE, InvestigationSummary
 from foresight.sources import file_title
 
@@ -56,19 +64,26 @@ def render(run_dir: Path | None) -> None:
             _render_hypotheses(overview)
         else:
             _no_summary(run_dir)
+    line = is_line_review(run_dir)
     with tabs["Anomalies and run map"]:
         left, right = st.columns(2, gap="medium")
         with left, st.container(key="card-chart-anomalies", height="stretch"):
-            ui.label("Anomaly score over time")
-            charts.anomaly_timeline(run_dir, summary["score_limit"])
-            st.caption("Dotted line: the flag limit (95% of training-run scores). Shaded: the "
-                       "test period.")
+            if not (line and _live_scores(run_dir)):
+                ui.label("Anomaly score over time")
+                charts.anomaly_timeline(run_dir, summary["score_limit"])
+                st.caption("Dotted line: the flag limit (95% of training-run scores). Shaded: "
+                           "the test period.")
         with right, st.container(key="card-chart-runmap", height="stretch"):
             ui.label("Run map: similar sensor profiles sit close together")
             if similar:
                 three_d = st.session_state.get("run-map-3d-toggle", False)
-                charts.run_map(run_dir, three_d)
+                charts.run_map(run_dir, three_d, split=not line)
                 st.toggle("3D view", key="run-map-3d-toggle")
+                st.caption("Each dot is a run. Its ~450 sensor readings are reduced to the two "
+                           "patterns in which runs differ most (principal components), so runs "
+                           "close together had similar readings. Failed runs mixed in among "
+                           "passing ones mean no overall sensor profile marks a failure: the "
+                           "signal is in a few sensors.")
             else:
                 _older_run("Similar-run search")
     with tabs["Simulated wafer"]:
@@ -132,6 +147,38 @@ def _headline_numbers(summary: dict, risk: dict | None,
                       f"failing and for passing test runs (training fail rate "
                       f"{similar['train_fail_rate']:.1%}). Close values mean weak evidence."))
     return items
+
+
+def _live_scores(run_dir: Path) -> bool:
+    """A line review's runs as the live model scored them, before each result was known
+    (instead of the analysis's own training and test periods); False if they can't be read."""
+    import re
+
+    from app import line_page, live_view
+    from app.runs import _dataset
+    from foresight.live import store as live
+    from foresight.settings import load_settings
+
+    found = re.search(r"runs (\S+) to (\S+)", _dataset(run_dir))
+    try:
+        url = live_view.address(load_settings())
+        review = live.review_of_analysis(url, run_dir.name)
+        done = live.finished_between(url, review["session_id"], *found.groups()) \
+            if review and found else []
+    except Exception:  # noqa: BLE001 (the line's store unreachable: the analysis's own view)
+        return False
+    if not done:
+        return False
+    fails = [r for r in done if r["fail"]]
+    caught = sum(1 for r in fails if r.get("alarm_step"))
+    false = sum(1 for r in done if not r["fail"] and r.get("alarm_step"))
+    ui.label("How the live model scored these runs")
+    line_page.risk_chart(done, "findings-live-risk", charts.ROW_HEIGHT - 40)
+    st.caption(f"{len(done)} runs: {len(fails)} failed, {caught} of them alarmed before their "
+               f"final test; {false} false alarms. Every run was scored at each step before its "
+               "result was known, so there is no separate test period: the line tests its model "
+               "on every new run.")
+    return True
 
 
 def _render_wafer(run_dir: Path) -> None:

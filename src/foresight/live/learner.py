@@ -282,6 +282,9 @@ class Learner:
             "families": {s: best[s].family for s in best},
             "windows": {s: best[s].window for s in best},
             "cv_pr_auc": {s: _round(cv[s].get((best[s].family, best[s].window))) for s in cv},
+            # every candidate a step tried (family | window), so the page can show them all
+            "candidates": {s: {f"{f}|{w or 'all'}": _round(v) for (f, w), v in cv[s].items()}
+                           for s in cv},
             "features": {s: len(best[s].features) for s in best},
             "thresholds": {s: _round(t) for s, t in self.champion.thresholds.items()},
             "quantile": _round(self.champion.quantile),

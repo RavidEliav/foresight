@@ -64,7 +64,10 @@ The submission deadline moved to Dec 8. The batch version was kept as the submis
   - Developers pause, change the speed (×1 to ×60) and reset with a source, from Admin.
 - **The agents:**
   - After a review, with at least 300 finished runs and at most every 30 minutes (about 1 US cent each), the latest 600 finished runs go to the existing CrewAI Flow as an analysis named "Line review N".
-  - That brings the Data Contract gate, the four crews, the cited engineering report and the chat index. Findings and Ask Foresight show it.
+  - That brings the Data Contract gate, the four crews, the cited engineering report and the chat index. Findings and Ask Foresight show it, to every user.
+  - On Findings, a line review's runs are shown as the live model scored them, before each result was known, not with the analysis's own training and test periods: the line has no test period.
+- **Ask Foresight, "The line now":** a short sheet of the line's current numbers (this session's totals, each line hour, failures caught by step, the model and its reviews, the latest alarms) is the only source. The same citation and refusal checks as for an analysis apply. The sheet writes every number out, so the answer never computes one.
+- **Line time:** each run keeps the line time it started, was last measured and finished (migration `20261203000000_live_line_times.sql`). The Line page places a run inside its step by it, and the line statistics count per line hour by it.
 - **Pages:** Line (start page), Data, Model, Findings, Ask Foresight, and Admin for developers.
   - Admin holds the line controls, the analysis on demand, users and access, and activity.
   - The batch pages' old addresses say where their content went.
@@ -82,4 +85,4 @@ The submission deadline moved to Dec 8. The batch version was kept as the submis
   - The worker shares the app's 8 GB (models of about 150 MB).
   - A full SECOM pass is about 10 MB in Postgres.
   - The agents' reviews cost at most about 50 cents a day at ×1.
-- **Still to do:** the synthetic ground truth on the Model page, Ask Foresight with live queries, and deleting the old analyses from Supabase (after Dec 5, with a copy first).
+- **Still to do:** the synthetic ground truth on the Model page, and deleting the old analyses from Supabase (after Dec 5, with a copy first).

@@ -33,8 +33,30 @@ The batch version is the submission backup: release `v1.0`. Decision point Dec 5
   - Model: results over time, each challenger against the live model, caught by step, top sensors and the model per step.
   - Findings and Ask Foresight: the agents' latest review.
   - Admin: line controls, the analysis on demand, users and access, and activity.
-- **Railway:** the worker starts beside the app in the same service and is restarted if it stops. CI starts it at 60× speed for the E2E tests.
+- **Railway:** the worker starts beside the app in the same service and is restarted if it stops. CI starts it at 20× speed for the E2E tests.
 - `scripts/eval_live.py` replays a whole source offline through the line and the learner.
+
+## After Ravid's first look (Dec 2)
+Ravid tried PR #93 locally and found the pages unclear for an untrained user. Changed:
+- **Line:**
+  - every run is labeled with its number and placed by how far it is through its step (its line time)
+  - a legend names every color and mark
+  - the feed shows line time
+  - "Latest finished runs" is in true time order (Plotly had put the failed runs last, as a separate category list)
+  - a new "Line statistics" table: per line hour and in total, runs started and finished, failed, caught early, missed, false alarms, data alarms, model version
+  - "Run an analysis" is in Admin only (developers)
+- **Data:**
+  - opens on all 590 sensors at once: "Sensors most often outside their usual range", split by runs that later failed or passed
+  - the sensor stream opens on the worst sensor; the usual range is the boxplot rule (quartiles ± 1.5 IQR), because the median ± 3 robust SD band called sensors with two working levels out of range half the time
+  - "How unusual each run is" replaced the heatmap
+  - data alarms are counted one way everywhere: runs, this session
+- **Model:**
+  - "Failures caught by each step" is the share of all the session's failures, cumulative
+  - the table shows all 4 candidates per step (RF or L1 logistic regression, trained on all runs or the latest 500) with their CV PR-AUC
+- **Findings, for a line review:** the live model's own scores for the review's runs replace the analysis's train/test split. The line has no test period: each run is scored before its result. The run map is explained in words.
+- **Ask Foresight:** three scopes: "The line now" (answers from a sheet of the line's current numbers, `foresight/live/facts.py`), "This review" and "All reviews". Line reviews are named "Line review N · runs X to Y" and every user sees them.
+- **Admin:** what makes a session, fuller numbers per session, and any session's line statistics.
+- **Supabase:** migration `20261203000000_live_line_times.sql` adds each run's line time (started, last step, finished).
 
 ## Results
 On real SECOM, replayed offline (five versions of the learner):
@@ -50,9 +72,10 @@ On synthetic runs, the learning is clear: a live PR-AUC of about 0.35 to 0.39 by
 - **No database reachable from the office network:** a SQLite version of the store lets the line, the worker and the pages run locally and in tests.
 - **Memory on the development PC:** the worker at 30×, the app, a replay and the test suite together ran out of memory. Run them one at a time.
 - **A running Streamlit server keeps imported modules:** restart it after changing a page's helper modules.
+- **A band that suits one sensor misleads on another:** a median-based band flagged two-level sensors as outliers half the time. The fleet view made it visible at once.
+- **Counts that look alike must count the same thing:** three "alarm" numbers (runs in a window, final-test failures, alarm events over the session) read as contradictions. Each page now counts runs, over the session, and says so.
 
 ## Next
 - the synthetic ground truth on the Model page
-- Ask Foresight with live queries
 - the deployed tests for the live pages
 - deploy to `dev` and validate (Ravid), then the decision on Dec 5

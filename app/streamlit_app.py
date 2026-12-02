@@ -48,7 +48,7 @@ _sync_registry(settings.database_url)
 
 def line_page() -> None:
     from app import line_page as page
-    page.render(settings, admin=ADMIN)
+    page.render(settings)
 
 
 def admin_page() -> None:

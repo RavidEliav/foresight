@@ -61,3 +61,48 @@ def test_a_session_ticks_reviews_and_is_read_back(url):
     assert store.take_request(TEST_DB_URL, sid) is None
     store.set_status(TEST_DB_URL, sid, "stopped")
     assert store.current_session(TEST_DB_URL, env)["finished_at"] is not None
+
+
+def test_line_statistics_and_a_review_window(url):
+    """Per line hour and in total: started, finished, failed, caught early, false alarms, data
+    alarms; the failures caught by each step; and a line review's runs found by its analysis."""
+    from foresight.live import store
+    from foresight.live.facts import line_facts
+
+    env = f"stats-{datetime.now(UTC).timestamp():.0f}"
+    sid = store.create_session(url, env, "synthetic")
+
+    def run(key, minute, fail=None, alarm=None, flags=(), status="done"):
+        return {"key": key, "index": int(key[1:]), "step": 6, "status": status, "risks": {},
+                "version": 2, "alarm_step": alarm, "fail": fail, "data_flags": list(flags),
+                "started_line": minute - 15, "step_line": minute, "finished_line": minute}
+
+    store.write_tick(url, sid, 130.0, [
+        run("Y00001", 30, fail=True, alarm=2), run("Y00002", 40, fail=False, alarm=4),
+        run("Y00003", 50, fail=False, flags=[{"step": 1}]),
+        run("Y00004", 70, fail=True), run("Y00005", 80, fail=True, alarm=5),
+        run("Y00006", 125, status="running")], [], [], {"on_line": 1})
+    stats = store.stats(url, sid)
+    total = stats["total"]
+    assert (total["started"], total["finished"], total["failed"], total["caught"],
+            total["missed"], total["false_alarms"]) == (6, 5, 3, 2, 1, 1)
+    assert total["data_alarm_runs"] == 1 and total["data_alarm_runs_all"] == 1
+    assert total["measured"] == 6
+    assert total["caught_by_step"] == {1: 0, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2}
+    hours = {r["hour"]: r for r in stats["hours"]}
+    assert (hours[0]["finished"], hours[0]["failed"], hours[0]["caught"]) == (3, 1, 1)
+    assert (hours[1]["finished"], hours[1]["missed"], hours[1]["started"]) == (2, 1, 2)
+
+    store.add_review(url, sid, {"review": 1, "version": 2, "promoted": True, "labels": 5,
+                                "fails": 3})
+    store.set_report(url, sid, 1, "20261203T100000000000Z", "started")
+    review = store.review_of_analysis(url, "20261203T100000000000Z")
+    assert review["session_id"] == sid and review["review"] == 1
+    assert store.review_of_analysis(url, "20991231T000000000000Z") is None
+    window = store.finished_between(url, sid, "Y00001", "Y00005")
+    assert [r["run_key"] for r in window] == ["Y00001", "Y00002", "Y00003", "Y00004", "Y00005"]
+
+    facts = line_facts(url, env)  # Ask Foresight's "The line now" sheet
+    assert "## Totals this session" in facts and "caught early (alarmed before the final " \
+        "test): 2 of 3 (66.7%)" in facts
+    assert "Line hour 2 (2:00 to 3:00) (the current line hour)" in facts

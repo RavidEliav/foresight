@@ -84,19 +84,21 @@ def test_e2_the_live_pages_show_the_line(app_page: Page):
     """Phase 10: the worker runs beside the app (in CI at 20x speed): the line moves, its data
     streams and the model page follows it."""
     page = app_page
-    expect(page.get_by_test_id("stMetric").filter(has_text="On the line")).to_be_visible(
+    expect(page.get_by_test_id("stMetric").filter(has_text="Runs finished")).to_be_visible(
         timeout=60_000)
     expect(page.get_by_text("Real SECOM runs").first).to_be_visible()
     expect(page.locator(".st-key-card-line-main-0 .js-plotly-plot")).to_be_visible(
         timeout=30_000)
+    expect(page.locator(".fs-legend").first).to_be_visible()  # every color and mark named
 
     _goto(page, "Data")
-    expect(page.get_by_text("Sensor stream")).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("Sensor stream").first).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("Sensors most often outside their usual range")).to_be_visible()
     expect(page.get_by_test_id("stMetric").filter(has_text="Missing values")).to_be_visible()
-    page.get_by_role("radio", name="Step 4").click()  # another step's sensors
+    page.get_by_role("radio", name="Step 4").click()  # one step's sensors
     # early in a session no run may have reached step 4 yet: the page says so
-    expect(page.get_by_text("Step 4: the latest 30 runs").or_(
-        page.get_by_text("No measurements at this step yet"))).to_be_visible(timeout=30_000)
+    expect(page.get_by_text("Sensors most often outside their usual range").or_(
+        page.get_by_text("No measurements here yet"))).to_be_visible(timeout=30_000)
 
     _goto(page, "Model")
     trained = page.get_by_test_id("stMetric").filter(has_text="Live PR-AUC")
@@ -108,7 +110,7 @@ def test_e2_the_live_pages_show_the_line(app_page: Page):
 def test_e8_the_line_moves_and_learns(app_page: Page):
     """Runs finish their final test as the line goes on (the worker writes, the page reads)."""
     page = app_page
-    on_line = page.get_by_test_id("stMetric").filter(has_text="On the line")
+    on_line = page.get_by_test_id("stMetric").filter(has_text="Runs finished")
     expect(on_line).to_be_visible(timeout=60_000)
     feed = page.locator(".fs-feed")
     expect(feed).to_be_visible(timeout=180_000)  # alarms, failures or reviews appear
@@ -196,11 +198,25 @@ def test_e9_every_page_fits_one_screen(browser, app_url, width, height):
     context.close()
 
 
+SCOPE_PROMPTS = {"The line now": "Ask about the line now", "This review": "Ask about this review",
+                 "All reviews": "Ask about all reviews"}
+
+
+def _scope(page: Page, name: str) -> None:
+    """Pick Ask Foresight's scope and wait until the question bar is the new scope's (a
+    question typed while the page redraws is lost)."""
+    page.get_by_role("radio", name=name).click()
+    expect(page.get_by_placeholder(SCOPE_PROMPTS[name])).to_be_visible(timeout=30_000)
+    expect(page.get_by_test_id("stStatusWidget")).to_have_count(0, timeout=60_000)
+
+
 def test_e7_ask_foresight_cites_sources_and_refuses_off_topic(app_page: Page, e2e_runs):
     page = app_page
     _goto(page, "Ask Foresight")
     chat = page.get_by_test_id("stChatInputTextArea")
     expect(chat).to_be_visible(timeout=30_000)
+    # Phase 10: the page opens on the line now; first the selected analysis (a review)
+    _scope(page, "This review")
 
     chat.fill("Which sensors differ between failing and passing runs?")
     chat.press("Enter")
@@ -213,6 +229,13 @@ def test_e7_ask_foresight_cites_sources_and_refuses_off_topic(app_page: Page, e2
     chat.press("Enter")
     expect(page.get_by_test_id("stChatMessage").filter(
         has_text="Not found in this run's artifacts.")).to_be_visible(timeout=120_000)
+
+    # the line now: answered from its current numbers, with a citation
+    _scope(page, "The line now")
+    chat.fill("How many runs have finished so far?")
+    chat.press("Enter")
+    expect(page.get_by_test_id("stChatMessage").filter(
+        has=page.locator(".stMarkdownBadge")).first).to_be_visible(timeout=120_000)
     expect(page.get_by_test_id("stException")).to_have_count(0)
 
 

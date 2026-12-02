@@ -134,3 +134,17 @@ def test_reviews_keep_or_promote_and_record_why(replayed):
                 or review["challenger_pr_auc"] < review["champion_pr_auc"]
     versions = [r["version"] for r in learner.reviews]
     assert versions == sorted(versions) and versions[0] == 1
+
+
+def test_the_line_now_is_answered_from_its_numbers_with_a_citation():
+    """Ask Foresight's "The line now": every section of the facts sheet is an excerpt."""
+    from foresight.rag.chat import ask_live
+    from foresight.settings import load_settings
+
+    facts = ("# The live line\n\n## Totals this session\n\nRuns finished: 120. Failures caught "
+             "early (alarmed before the final test): 5 of 8 (62.5%).\n\n## Per line hour\n\n"
+             "- Line hour 2 (2:00 to 3:00) (the current line hour): 3 failed, 2 caught early.\n")
+    settings = load_settings().model_copy(update={"mock_llm": True})
+    result = ask_live("How many failures were caught early?", facts, settings)
+    assert not result.refused and "[source: live_line.md § " in result.answer
+    assert {s.section for s in result.sources} == {"Totals this session", "Per line hour"}

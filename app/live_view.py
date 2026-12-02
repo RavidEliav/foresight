@@ -55,6 +55,12 @@ def reviews(url: str, session_id: int) -> list[dict]:
     return store.reviews(url, session_id)
 
 
+@st.cache_data(ttl=10, show_spinner=False)
+def stats(url: str, session_id: int) -> dict:
+    """The session's counts in total and per line hour (``store.stats``)."""
+    return store.stats(url, session_id)
+
+
 @st.cache_data(ttl=5, show_spinner=False)
 def measurements(url: str, session_id: int, step: int, limit: int = 200) -> list[dict]:
     return store.measurements(url, session_id, step, limit)
@@ -116,6 +122,10 @@ STYLE = """<style>
 .fs-away { padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(34,211,238,.35);
   background: rgba(34,211,238,.06); font-size: 14px; color: #CBD5E1; margin-bottom: 10px; }
 .fs-away b { color: #E2E8F0; }
+.fs-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: #94A3B8;
+  margin: 2px 0 4px; }
+.fs-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.fs-legend i { font-style: normal; font-size: 14px; line-height: 1; }
 </style>"""
 
 
@@ -140,3 +150,18 @@ def ago(when, now: datetime) -> str:
 
 def pct(value, digits: int = 0) -> str:
     return "–" if value is None else f"{100 * value:.{digits}f}%"
+
+
+def clock(minutes) -> str:
+    """Line time (minutes since the session started) as hours:minutes, e.g. 26:05."""
+    if minutes is None:
+        return ""
+    hours, mins = divmod(int(float(minutes)), 60)
+    return f"{hours}:{mins:02d}"
+
+
+def legend(items: list[tuple[str, str, str]]) -> None:
+    """A row of (symbol, color, meaning) under a chart, so every color and mark is named."""
+    st.html('<div class="fs-legend">' + "".join(
+        f'<span><i style="color:{color}">{symbol}</i>{text}</span>'
+        for symbol, color, text in items) + "</div>")

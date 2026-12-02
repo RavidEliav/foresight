@@ -22,7 +22,8 @@ create table if not exists live_runs (
   session_id integer not null, run_key text not null, source_index integer not null,
   origin_time text, started_at text not null, updated_at text not null, step integer not null,
   status text not null, risk real, risks text not null, version integer, alarm_step integer,
-  fail integer, data_flags text not null, primary key (session_id, run_key));
+  fail integer, data_flags text not null, started_line real, step_line real,
+  finished_line real, primary key (session_id, run_key));
 create table if not exists live_measurements (
   session_id integer not null, run_key text not null, step integer not null,
   measured_at text not null, sensor_values text not null, primary key (session_id, run_key, step));
@@ -67,6 +68,10 @@ def connect(url: str):
     conn = sqlite3.connect(path, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    columns = {r[1] for r in conn.execute("pragma table_info(live_runs)")}
+    for column in ("started_line", "step_line", "finished_line"):  # a file from before them
+        if column not in columns:
+            conn.execute(f"alter table live_runs add column {column} real")
     try:
         yield conn
         conn.commit()
@@ -156,17 +161,20 @@ def write_tick(url, session_id, line_minutes, runs, measurements, events, summar
             conn.execute(
                 "insert into live_runs (session_id, run_key, source_index, origin_time, "
                 "started_at, updated_at, step, status, risk, risks, version, alarm_step, fail, "
-                "data_flags) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "data_flags, started_line, step_line, finished_line) "
+                "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "on conflict (session_id, run_key) do update set step = excluded.step, "
                 "status = excluded.status, risk = excluded.risk, risks = excluded.risks, "
                 "version = excluded.version, alarm_step = excluded.alarm_step, "
                 "fail = excluded.fail, data_flags = excluded.data_flags, "
+                "step_line = excluded.step_line, finished_line = excluded.finished_line, "
                 "updated_at = excluded.updated_at",
                 [session_id, r["key"], r["index"],
                  None if r.get("origin_time") is None else str(r["origin_time"]),
                  str(r.get("started_at") or now), now, r["step"], r["status"], r.get("risk"),
                  _dump(_clean(r.get("risks", {}))), r.get("version"), r.get("alarm_step"),
-                 r.get("fail"), _dump(_clean(r.get("data_flags", []))) or "[]"])
+                 r.get("fail"), _dump(_clean(r.get("data_flags", []))) or "[]",
+                 r.get("started_line"), r.get("step_line"), r.get("finished_line")])
         for m in measurements:
             conn.execute("insert or ignore into live_measurements (session_id, run_key, step, "
                          "measured_at, sensor_values) values (?, ?, ?, ?, ?)",
@@ -228,3 +236,38 @@ def measurements(url, session_id, step, limit=200):
     return _rows(url, "select run_key, measured_at, sensor_values from live_measurements "
                       "where session_id = ? and step = ? order by measured_at desc, rowid desc "
                       "limit ?", [session_id, step, limit])
+
+
+def stats(url, session_id):
+    from foresight.live.store import line_stats
+
+    flagged = "json_array_length(data_flags) > 0"
+    return line_stats(
+        _rows(url, "select cast(coalesce(finished_line, 0) / 60 as integer) as hour, "
+                   "count(*) as finished, sum(fail = 1) as failed, "
+                   "sum(fail = 1 and alarm_step is not null) as caught, "
+                   "sum(fail = 0 and alarm_step is not null) as false_alarms, "
+                   f"sum({flagged}) as data_alarm_runs, max(version) as version "
+                   "from live_runs where session_id = ? and status = 'done' group by 1 "
+                   "order by 1", [session_id]),
+        _rows(url, "select cast(coalesce(started_line, 0) / 60 as integer) as hour, "
+                   "count(*) as started from live_runs where session_id = ? group by 1",
+              [session_id]),
+        _rows(url, "select alarm_step, count(*) as n from live_runs where session_id = ? and "
+                   "status = 'done' and fail = 1 group by 1", [session_id]),
+        _rows(url, f"select count(*) as measured, coalesce(sum({flagged}), 0) as "
+                   "data_alarm_runs from live_runs where session_id = ?", [session_id]))
+
+
+def review_of_analysis(url, run_id):
+    rows = _rows(url, "select * from live_reviews where report = ?", [run_id])
+    return rows[0] if rows else None
+
+
+def finished_between(url, session_id, first, last):
+    return _rows(url, "select r.* from live_runs r, (select min(updated_at) lo, "
+                      "max(updated_at) hi from live_runs where session_id = ? and run_key in "
+                      "(?, ?)) b where r.session_id = ? and r.status = 'done' and "
+                      "r.updated_at between b.lo and b.hi order by r.finished_line is not null, "
+                      "r.finished_line, r.updated_at, r.rowid",
+                 [session_id, first, last, session_id])

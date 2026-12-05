@@ -1,12 +1,12 @@
 ---
 date: 2026-11-27
-updated: 2026-11-29
+updated: 2026-12-05
 phase: 9
 tags: [milestone, submission]
 ---
 # Phase 9: Submission (in progress)
 
-Ravid's order: the README, then the demo video, then the slides (10 to 12). Due Dec 4; the presentation is on Dec 9.
+Ravid's order: the README, then the demo video, then the slides (10 to 12). Due Dec 8 (first planned for Dec 4); the presentation is on Dec 9.
 
 ## README (#84)
 - A showcase in the Foresight look:
@@ -84,4 +84,8 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
 ## Vault close-out
 - **Lessons learned**, one note an area in `Lessons-Learned/`: [[CrewAI and agents]] · [[Data and modeling]] · [[Deployment and infrastructure]] · [[Testing]] · [[Working with AI coding assistants]] · [[Product, UX and submission]].
 - **Final copies** of the reference analysis, so Obsidian can show them: `Model/` (model card, evaluation report) and `Results/` (engineering report, insights, investigation, and the 10 charts in `Results/figures/`). The working files stay in `artifacts/reference/`.
-- **Still to do:** the video's links (YouTube, unlisted) in the README, Home and slide 12, then the `v1.0` release. After Dec 9: the final backup to `main`.
+- The video's links (YouTube, unlisted) are in the README, Home and slide 12 (#92).
+
+## The submission version (Dec 5)
+- From Dec 1 a **live line** was built on a branch (Phase 10), with this version kept as the backup and released as `v1.0` (#91). On Dec 5 Ravid chose to submit `v1.0` and leave the live line for future development: [[ADR-040 The live line is future development, v1.0 is the submission]].
+- **Still to do:** after Dec 9, the final backup to `main`.

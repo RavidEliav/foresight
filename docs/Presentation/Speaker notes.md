@@ -70,6 +70,6 @@ Some honest limits: the sensors have no names, so causes stay statistical; with 
 
 ## 12. Demo
 
-Now let's see it in action. [Play the demo video.] The app is live at foresight-ai.up.railway.app, and the code is on GitHub: scan the codes to try it yourself. Thank you, I'm happy to take questions.
+Now let's see it in action. [Play the demo video.] The app is live at foresight-ai.up.railway.app, the code is on GitHub and the video is on YouTube: scan the codes to try it yourself. Thank you, I'm happy to take questions.
 
-<div dir="rtl">עכשיו בואו נראה את זה בפעולה. [מפעילים את סרטון ההדגמה.] האפליקציה זמינה ב-foresight-ai.up.railway.app, והקוד נמצא ב-GitHub: אפשר לסרוק את הקודים ולנסות בעצמכם. תודה, אשמח לשאלות.</div>
+<div dir="rtl">עכשיו בואו נראה את זה בפעולה. [מפעילים את סרטון ההדגמה.] האפליקציה זמינה ב-foresight-ai.up.railway.app, הקוד נמצא ב-GitHub והסרטון ב-YouTube: אפשר לסרוק את הקודים ולנסות בעצמכם. תודה, אשמח לשאלות.</div>

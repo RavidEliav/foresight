@@ -33,6 +33,9 @@ The model achieved a mean PR-AUC of 0.1589 during training, which is significant
 - The wide confidence intervals associated with the model's performance metrics indicate uncertainty, which could mislead stakeholders about the reliability of the model [source: model_metrics.json].
 - The model's performance may be affected by drift, raising concerns about its long-term applicability and the need for continuous monitoring and retraining [source: model_metrics.json].
 - The anonymization of sensor data limits the ability to understand the physical implications of the model's predictions, which could hinder accountability and transparency in decision-making [source: model_metrics.json].
+- **False alarms:** 37 of the 368 passing runs in the test period alarmed. Acting on an alarm without a check means unnecessary scrap, rework or held lots, so an alarm is a reason to look at a run, not to scrap it. [source: model_metrics.json]
+- **Missed failures:** 21 of the 24 failing runs in the test period didn't alarm. The model doesn't replace the final test or the usual inspections; a failing run it misses can still reach a customer. [source: model_metrics.json]
+- **An engineer stays in the loop:** the model ranks runs for review. An engineer checks each alarm and decides what to do; no run is scrapped, held or released on the model's score alone.
 
 ## Intended use
 The rf_regularized model is intended for use by engineers and analysts in identifying potentially failing runs within a system. It is designed to assist in prioritizing cases for further investigation, but users should be aware of its limitations, particularly regarding recall and precision. Continuous monitoring and potential retraining are recommended to maintain its effectiveness over time [source: model_metrics.json].

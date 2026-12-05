@@ -25,7 +25,7 @@ This document combines three sources into one specification, plus the author's o
 | Date | Milestone | Content |
 |---|---|---|
 | **Nov 18** | Proposal submission | One-page project proposal (`PROJECT_PROPOSAL.md` / `.html`), sent for instructor approval. |
-| **Dec 4** | Final project submission | Repository, artifacts, documentation, presentation, demo video. |
+| **Dec 8** | Final project submission | Repository, artifacts, documentation, presentation, demo video. |
 | **Dec 9** | Project presentation | Live presentation to the class, or the deck plus a ≤5-min demo if not presenting live. |
 | **After Dec 9** | Project close-out **[DECISION]** | Final approved Obsidian vault update in `docs/` (artifacts, links, lessons learned) merged to `main` (see §17). |
 
@@ -574,7 +574,7 @@ Notes use `[[wikilinks]]` between related notes, plus front-matter (`date`, `sta
     - a `dev → main` release
     - new model or evaluation results
     - a change to the architecture or deployment
-    - each milestone (Nov 18, Dec 4, Dec 9)
+    - each milestone (Nov 18, Dec 8, Dec 9)
     - the end of the project
 - After a trigger, the **AI assistant suggests a vault update**: which notes to add or change, with a short summary of the change.
 - The author **approves or rejects** it. Nothing is written to the vault without approval.

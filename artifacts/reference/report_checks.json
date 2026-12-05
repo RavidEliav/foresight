@@ -34,7 +34,7 @@
     {
       "name": "model_card.md: traceable numbers",
       "status": "PASS",
-      "message": "100% of 29 numbers found in the run files"
+      "message": "100% of 33 numbers found in the run files"
     },
     {
       "name": "investigation.md: sections",

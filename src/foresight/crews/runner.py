@@ -12,6 +12,7 @@ import yaml
 from crewai import Agent, Crew, Process, Task
 from pydantic import BaseModel, Field
 
+from foresight.crews.card import with_ethics
 from foresight.crews.facts import all_facts
 from foresight.crews.mock_llm import MockLLM
 from foresight.crews.summary import extract_json
@@ -110,8 +111,10 @@ def run_crew(name: str, settings: Settings, run_dir: Path,
     for task_name, file_name in outputs.items():
         path = run_dir / file_name
         raw = tasks[task_name].output.raw
-        path.write_text(extract_json(raw) if file_name.endswith(".json") else clean_markdown(raw),
-                        encoding="utf-8")
+        text = extract_json(raw) if file_name.endswith(".json") else clean_markdown(raw)
+        if file_name == "model_card.md":  # the ethics points every card makes (crews/card.py)
+            text = with_ethics(text, run_dir)
+        path.write_text(text, encoding="utf-8")
         written[file_name] = str(path)
     # One LLM instance is shared by the crew's agents (and created per run), so its own counter
     # is the crew's usage; CrewOutput.token_usage would add it once per agent.

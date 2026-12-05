@@ -17,6 +17,7 @@
 <p align="center">
   <a href="https://foresight-ai.up.railway.app"><b>Live app</b></a> ·
   <a href="https://youtu.be/lTaBJutycHg"><b>Demo video</b></a> (<a href="https://youtu.be/Otx33dST_yw">Hebrew</a>) ·
+  <a href="docs/Presentation/Foresight%20slides.pdf"><b>Slides</b></a> (<a href="docs/Presentation/Foresight%20slides%20%28Hebrew%29.pdf">Hebrew</a>) ·
   <a href="#see-it">Screenshots</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#rag-and-embeddings">RAG</a> ·
@@ -217,7 +218,8 @@ docs/           Obsidian vault: requirements, 38 decisions (ADRs), milestones, r
 ## Documentation
 
 - [Technical reference](docs/Architecture/Technical%20reference.md): every stage, crew, check, page and setting in detail
-- [Decisions](docs/Decisions): 38 ADRs, from the dataset choice to plain names in the app
+- [Presentation](docs/Presentation): the slides ([English](docs/Presentation/Foresight%20slides.pdf), [Hebrew](docs/Presentation/Foresight%20slides%20%28Hebrew%29.pdf)) and the [speaker notes](docs/Presentation/Speaker%20notes.md)
+- [Decisions](docs/Decisions): ADRs, from the dataset choice to the submission version
 - [Milestones](docs/Milestones): what each phase built, its test results and lessons
 - [Results](docs/Results): the retrieval and prompt-injection evaluations
 - [Requirements](docs/Requirements/PROJECT_REQUIREMENTS.md) and [proposal](docs/Requirements/PROJECT_PROPOSAL.md)

@@ -30,9 +30,11 @@ def ethics_points(run_dir: Path) -> str:
         f"{source}\n"
         f"- **Missed failures:** {missed}The model doesn't replace the final test or the usual "
         f"inspections; a failing run it misses can still reach a customer.{source}\n"
-        "- **An engineer stays in the loop:** the model ranks runs for review. An engineer "
-        "checks each alarm and decides what to do; no run is scrapped, held or released on "
-        "the model's score alone.\n")
+        # worded apart from "what should engineers do next?" (the report's next steps answer
+        # that; the retrieval evaluation checks it)
+        "- **An engineer stays in the loop:** the model only ranks runs for review. A person "
+        "checks every alarm before any action; no run is scrapped, held or released on the "
+        "model's score alone.\n")
 
 
 def with_ethics(card: str, run_dir: Path) -> str:

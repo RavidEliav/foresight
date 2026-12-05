@@ -21,7 +21,7 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
   - `FORESIGHT_LOCAL_NAME` names the local developer ("Hi, Ravid").
 
 ## Demo video
-- `scripts/record_demo.py`: about 4 minutes at 1920x1080 and 60 fps, narrated in Ravid's voice. Three versions go to `Videos/`: `Foresight demo.mp4` (English), `Foresight demo (Hebrew).mp4` and `Foresight demo (no narration).mp4` (music only, to talk over). None is in the repo.
+- `scripts/record_demo.py`: about 4 minutes at 1920x1080 and 60 fps, narrated in Ravid's voice. Three versions go to `Videos/`: `Foresight demo.mp4` (English), `Foresight demo (Hebrew).mp4` and `Foresight demo (no narration).mp4` (music only, to talk over). None is in the repo; English and Hebrew are on YouTube, unlisted: https://youtu.be/lTaBJutycHg and https://youtu.be/Otx33dST_yw. Slide 12 has a QR code for each language's video, and the PDFs link the video's picture to it.
 - **What it shows, in order:**
   1. title cards: the intro, the challenge (SECOM in numbers) and how it works
   2. the sign-in page of `main`

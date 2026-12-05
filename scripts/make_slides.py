@@ -34,6 +34,8 @@ W, H = 1920, 1080
 OUT = ROOT / "docs" / "Presentation"
 APP_URL = "https://foresight-ai.up.railway.app"
 CODE_URL = "https://github.com/RavidEliav/foresight"
+VIDEO_URL = {"en": "https://youtu.be/lTaBJutycHg",  # the demo video on YouTube (unlisted)
+             "he": "https://youtu.be/Otx33dST_yw"}
 FONTS = ("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&"
          "family=Space+Grotesk:wght@500;600;700&family=Heebo:wght@400;500;600;700;800&"
          "display=swap")
@@ -321,15 +323,16 @@ SLIDES = [
      "title": {"en": "See it in action", "he": "בואו נראה את זה בפעולה"},
      "video": {"en": "Demo video · 4 minutes", "he": "סרטון הדגמה · 4 דקות"},
      "links": [({"en": "Live app", "he": "האפליקציה"}, APP_URL),
-               ({"en": "Code", "he": "הקוד"}, CODE_URL)],
+               ({"en": "Code", "he": "הקוד"}, CODE_URL),
+               ({"en": "Demo video", "he": "סרטון ההדגמה"}, VIDEO_URL)],
      "thanks": {"en": "Thank you", "he": "תודה"},
      "notes": {
          "en": "Now let's see it in action. [Play the demo video.] The app is live at "
-               "foresight-ai.up.railway.app, and the code is on GitHub: scan the codes to try "
-               "it yourself. Thank you, I'm happy to take questions.",
+               "foresight-ai.up.railway.app, the code is on GitHub and the video is on YouTube: "
+               "scan the codes to try it yourself. Thank you, I'm happy to take questions.",
          "he": "עכשיו בואו נראה את זה בפעולה. [מפעילים את סרטון ההדגמה.] האפליקציה זמינה "
-               "ב-foresight-ai.up.railway.app, והקוד נמצא ב-GitHub: אפשר לסרוק את הקודים "
-               "ולנסות בעצמכם. תודה, אשמח לשאלות."}},
+               "ב-foresight-ai.up.railway.app, הקוד נמצא ב-GitHub והסרטון ב-YouTube: אפשר "
+               "לסרוק את הקודים ולנסות בעצמכם. תודה, אשמח לשאלות."}},
 ]
 
 
@@ -472,9 +475,10 @@ LAYOUT_CSS = """
 .demo .play::after { content: ""; margin-left: 10px; border-style: solid;
   border-width: 26px 0 26px 42px; border-color: transparent transparent transparent #E2E8F0; }
 .demo .cap { margin-top: 22px; font: 600 26px/1 %(font)s; color: #94A3B8; text-align: center; }
-.demo .links { flex: 1; display: flex; flex-direction: column; gap: 30px; }
-.link { display: flex; align-items: center; gap: 30px; padding: 26px 30px; }
-.link img { width: 150px; height: 150px; flex: none; }
+.demo .links { flex: 1; display: flex; flex-direction: column; gap: 22px; }
+.demo a { text-decoration: none; color: inherit; display: block; }
+.link { display: flex !important; align-items: center; gap: 28px; padding: 18px 26px; }
+.link img { width: 120px; height: 120px; flex: none; }
 .link .k { font: 600 20px/1 %(font)s; letter-spacing: %(spacing)s; text-transform: uppercase;
   color: #7DD3FC; }
 .link .u { margin-top: 14px; font: 600 28px/1.3 'Space Grotesk', sans-serif; color: #F1F5F9;
@@ -560,13 +564,14 @@ def body(s: dict, lang: str) -> tuple[str, str]:
         return (header(s, lang) + f'<div class="body"><div class="kpis">{cells}</div>'
                 f'<div class="line">{esc(s["line"][lang])}</div></div>', "kpislide")
     if t == "demo":
-        links = "".join(f'<div class="glass link"><img src="{qr(url)}"><div>'
+        urls = [url[lang] if isinstance(url, dict) else url for _, url in s["links"]]
+        links = "".join(f'<a class="glass link" href="{url}"><img src="{qr(url)}"><div>'
                         f'<div class="k">{esc(k[lang])}</div>'
-                        f'<div class="u">{esc(url.removeprefix("https://"))}</div></div></div>'
-                        for k, url in s["links"])
-        return (header(s, lang) + f'<div class="body"><div class="video"><div class="shot">'
-                f'<img src="{img(s["image"])}"></div><div class="play"></div>'
-                f'<div class="cap">{esc(s["video"][lang])}</div></div>'
+                        f'<div class="u">{esc(url.removeprefix("https://"))}</div></div></a>'
+                        for (k, _), url in zip(s["links"], urls, strict=True))
+        return (header(s, lang) + f'<div class="body"><a class="video" href="{VIDEO_URL[lang]}">'
+                f'<div class="shot"><img src="{img(s["image"])}"></div><div class="play"></div>'
+                f'<div class="cap">{esc(s["video"][lang])}</div></a>'
                 f'<div class="links">{links}<div class="thanks grad">'
                 f'{esc(s["thanks"][lang])}</div></div></div>', "demo")
     raise ValueError(t)

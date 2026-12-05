@@ -26,7 +26,7 @@ Multi-agent semiconductor yield intelligence on SECOM. Author: Ravid Eliav.
 - Railway `dev`: https://foresight-app-dev.up.railway.app
 - Supabase dev: https://supabase.com/dashboard/project/lfnfhwmrqijrdpzwbeqd · main: https://supabase.com/dashboard/project/qfzqtuzzfsorieczisjn
 - Presentation: `docs/Presentation/` (the decks as PDF, and [[Speaker notes]]; the PowerPoint files, with the video on the last slide, come from `scripts/make_slides.py`)
-- Demo video: made by `scripts/record_demo.py`, saved on Ravid's PC (not in the repo; about 69 MB a language)
+- Demo video on YouTube (unlisted): English https://youtu.be/lTaBJutycHg · Hebrew https://youtu.be/Otx33dST_yw (made by `scripts/record_demo.py` on `main`; the files are on Ravid's PC, about 68 MB a language)
 - Final release: https://github.com/RavidEliav/foresight/releases (`v1.0`, after the submission tasks)
 - Final results (copies of `artifacts/reference/`): [[model_card|Model card]] · [[evaluation_report|Evaluation report]] · [[engineering_report|Engineering report]] · [[insights|Insights]] · [[investigation|Investigation]] · charts in `Results/figures/`
 

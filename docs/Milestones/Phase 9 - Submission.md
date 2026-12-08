@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27
-updated: 2026-12-05
+updated: 2026-12-08
 phase: 9
 tags: [milestone, submission]
 ---
@@ -91,4 +91,23 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
 - **The last check against the requirements** (Dec 5) found two small things, both fixed:
   - **The model card's ethics** didn't name what a false alarm costs (scrap, rework) or that an engineer stays in the loop. These points are now added in code after the crew writes the card (`foresight/crews/card.py`), with the run's own counts. The first wording ("an engineer checks each alarm and decides what to do") took Ask Foresight's top excerpt for "What should engineers do next?" away from the report's next steps; the retrieval evaluation in CI caught it, and the reworded point keeps its measured values (hit@1 0.857, hit@4 0.929, MRR 0.893). The reference analysis's card has them; its 26 checks still pass, and its chat index was rebuilt (103 chunks). No other file of the analysis changed, and neither the video nor the slides show the card.
   - **The README** had no link to the slides; it now has one at the top and under Documentation.
-- **Still to do:** after Dec 9, the final backup to `main`.
+- **Released** to `main` on Dec 5 as #97 (merge commit e1b3369) and tagged **`v1.2` "submission"**, the latest release, with both slide PDFs. CI and the deployed tests passed on `dev` and on `main`, and the two hold the same code. (`v1.1`, earlier that day, was the video links and ADR-040.)
+
+## Requirements check (Dec 5 to Dec 8)
+- Every item of the course's acceptance checklist passes on `main`:
+  - the Flow (11 steps and a failure step) and its four crews (3, 3, 3 and 2 agents)
+  - the 8 official artifacts and the rest of the reference analysis
+  - the model card's 6 sections, with the ethics points
+  - the report's 6 sections and its 26 of 26 checks; the investigation's facts, assumptions and hypotheses
+  - reproducibility: seed 42, temperature 0, Python 3.11, every package pinned, and the run manifest
+  - both Railway environments answer; the test gates and branch protection (`main` requires `test` and `deployed`, `dev` requires `test`); the E2E tests E0 to E9
+  - the README's links to the apps, the videos and the slides all open
+- One difference from the requirements' wording: test E4 expected a "Run pipeline" passcode. The app uses Google sign-in with approved accounts instead ([[ADR-032 Google sign-in with emailed approval and two roles]]); the tests check that a signed-out visitor sees only the sign-in page and that a forged approval link does nothing.
+- **The Railway variables (Dec 8)**, compared by fingerprint (names and short hashes, never the values):
+  - `main` and `dev` share every variable except `SUPABASE_DB_URL` and `SUPABASE_SECRET_KEY`, which differ by design: one Supabase project an environment ([[ADR-026 Two Supabase projects, one Railway project with two environments]]).
+  - The secrets still start with the byte-order mark PowerShell added on Nov 21. The app strips it at startup (`_clean_environment` in `foresight/settings.py`).
+  - `RUN_PASSCODE` is left over from before Google sign-in: nothing reads it.
+
+## Still to do
+- Dec 8: submit `v1.2`. Dec 9: the presentation.
+- After Dec 9: the final vault backup to `main`; removing `RUN_PASSCODE` from both environments, if wanted.

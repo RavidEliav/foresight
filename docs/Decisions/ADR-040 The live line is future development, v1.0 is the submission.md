@@ -27,6 +27,7 @@ Option 2 (Ravid, Dec 5). The submission is v1.0 on `main`, plus the YouTube link
 
 ## Consequences
 - `main` stays as released on Dec 1, plus the video links and this note.
+- The last check against the requirements (Dec 5) added two small fixes: the model card's ethics points and a link to the slides in the README. So the version submitted is **`v1.2`** (#97): v1.0 plus those fixes, the video links and this note.
 - The old analyses in Supabase stay: deleting them was planned only for the live line.
 - **To pick the live line up later** (the list as of Dec 5):
   - **Requirement gaps:** show the Flow's results on the pages, add a run button with live progress, and write a model card for the live model.

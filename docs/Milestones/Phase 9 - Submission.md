@@ -1,12 +1,12 @@
 ---
 date: 2026-11-27
-updated: 2026-12-08
+updated: 2026-12-10
 phase: 9
 tags: [milestone, submission]
 ---
-# Phase 9: Submission (in progress)
+# Phase 9: Submission (done)
 
-Ravid's order: the README, then the demo video, then the slides (10 to 12). Due Dec 8 (first planned for Dec 4); the presentation is on Dec 9.
+Ravid's order: the README, then the demo video, then the slides (10 to 12). Submitted on Dec 8 (first planned for Dec 4) and presented on Dec 9.
 
 ## README (#84)
 - A showcase in the Foresight look:
@@ -106,8 +106,18 @@ Ravid's order: the README, then the demo video, then the slides (10 to 12). Due 
 - **The Railway variables (Dec 8)**, compared by fingerprint (names and short hashes, never the values):
   - `main` and `dev` share every variable except `SUPABASE_DB_URL` and `SUPABASE_SECRET_KEY`, which differ by design: one Supabase project an environment ([[ADR-026 Two Supabase projects, one Railway project with two environments]]).
   - The secrets still start with the byte-order mark PowerShell added on Nov 21. The app strips it at startup (`_clean_environment` in `foresight/settings.py`).
-  - `RUN_PASSCODE` is left over from before Google sign-in: nothing reads it.
+  - `RUN_PASSCODE` was left over from before Google sign-in, and nothing read it. It was removed from both environments on Dec 10, without a redeploy.
 
-## Still to do
-- Dec 8: submit `v1.2`. Dec 9: the presentation.
-- After Dec 9: the final vault backup to `main`; removing `RUN_PASSCODE` from both environments, if wanted.
+## Submission and close-out
+- **Dec 8, the submission**, sent on Slack:
+  - the repository and the release `v1.2`
+  - the live app on `main` and `dev`
+  - the slides: to view on GitHub, and to download from the release
+  - the two videos
+- **Dec 9:** the presentation.
+- **Dec 10, the close-out:**
+  - the vault was backed up to `main` as a merge commit
+  - only notes changed: the app's code on `main` is still that of `v1.2`, and `v1.2 "submission"` stays the latest release
+- **What stays open:**
+  - the live line, parked as draft PR #93 on `feat/live-engine` ([[ADR-040 The live line is future development, v1.0 is the submission]])
+  - the ideas for after the submission: asking by voice, an MCP server of Foresight's tools, and a light mode ([[ADR-017 Phase order after Phase 4 and the design direction]])

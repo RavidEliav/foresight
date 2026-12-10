@@ -15,7 +15,7 @@ Multi-agent semiconductor yield intelligence on SECOM. Author: Ravid Eliav.
 - Phase 6 and 6.1: UX & visual design, Continue run, chat on run data (done, see [[Phase 6 - UX and visual design]])
 - Phase 7: performance: same numbers, 2.5 min runs, about half the memory (done, see [[Phase 7 - Performance]])
 - Phase 8: feature improvements: run registry + Trends, All runs chat, Scenario Lab, Line Replay + 3D wafer, Stop/Resume, Google sign-in with roles, run files in Supabase, one screen per page and a phone view, the full report and every download as PDF, retrieval evaluation and prompt-injection guards, and a real app look (Home page, analyses with a number, plain names and sources) (done, all on `main` Nov 26, see [[Phase 8 - Feature improvements]])
-- Phase 9: the submission: the README as a showcase with screenshots (#84) and the demo video (4 min, narrated in English and Hebrew, #85) and the slides (12, in English and Hebrew, #86), the license changed to PolyForm Noncommercial (#87), released to `main` Nov 29 (#88); the submission is `v1.2` on `main` (Dec 5, #97): `v1.0` plus the model card's ethics points and the slides linked from the README; lessons learned and the final copies of the reference results in the vault (see [[Phase 9 - Submission]]) · after the submission: voice, an MCP server, a light mode ([[ADR-017 Phase order after Phase 4 and the design direction]])
+- Phase 9: the submission: the README as a showcase with screenshots (#84) and the demo video (4 min, narrated in English and Hebrew, #85) and the slides (12, in English and Hebrew, #86), the license changed to PolyForm Noncommercial (#87), released to `main` Nov 29 (#88); the submission is `v1.2` on `main` (Dec 5, #97): `v1.0` plus the model card's ethics points and the slides linked from the README; lessons learned and the final copies of the reference results in the vault; submitted Dec 8, presented Dec 9, the vault backed up to `main` Dec 10 (done, see [[Phase 9 - Submission]]) · after the submission: voice, an MCP server, a light mode ([[ADR-017 Phase order after Phase 4 and the design direction]])
 - Future development: the **live line** (runs streaming through a simulated line, a risk at every step, a model that keeps learning), parked on the branch `feat/live-engine` (draft PR #93); the submission is `v1.2`, that is `v1.0` with two small fixes ([[ADR-040 The live line is future development, v1.0 is the submission]])
 - Railway: Hobby plan since Nov 18 (8 GB memory per service)
 - Supabase: `foresight-dev` and `foresight-main` (free, East US), one per Railway environment: registry, accounts, chat history and run files ([[ADR-033 Run files and chat history in Supabase, stubs on the volume]])
@@ -40,7 +40,7 @@ Multi-agent semiconductor yield intelligence on SECOM. Author: Ravid Eliav.
 ## Milestones
 | Date | Milestone |
 |---|---|
-| Nov 18 | Proposal submission |
-| Dec 8 | Final submission (first planned for Dec 4) |
-| Dec 9 | Presentation |
-| After Dec 9 | Close-out backup |
+| Nov 18 | Proposal submission ✓ |
+| Dec 8 | Final submission (first planned for Dec 4) ✓ |
+| Dec 9 | Presentation ✓ |
+| Dec 10 | Close-out: the vault backed up to `main` ✓ |
